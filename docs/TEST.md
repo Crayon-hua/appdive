@@ -23,4 +23,8 @@
 
 ## 0.2.0-beta.1
 
-[Verify](https://github.com/Crayon-hua/appdive/actions/runs/52723242627) 与 [Android 15 模拟器](https://github.com/Crayon-hua/appdive/actions/runs/52723242571) 通过。首次启动点开始直接展示共享说明，无需配对。公网工具列表、缺少 SDP 的错误处理、百炼模型权限已验证。真机语音、视频理解、操作验证及长时间稳定性待测。
+[Verify](https://github.com/Crayon-hua/appdive/actions/runs/52723242627) 与 [Android 15 模拟器](https://github.com/Crayon-hua/appdive/actions/runs/52723242571) 通过。首次启动点开始直接展示共享说明，无需配对。公网工具列表、缺少 SDP 的错误处理、百炼模型权限已验证。
+
+## 0.2.0-beta.2
+
+已通过公网后端 `https://appdive.yitoolbox.com` 完成不含个人音视频的真实 WebRTC 端到端握手验证：`GET /v2/tools` 返回 9 个工具定义，`POST /v2/calls` 返回 200 及百炼 SDP Answer，ICE 建连成功，远端 `txt` DataChannel 打开并收到 `session.created`，发送 `session.update`（含工具定义与中文指令）后收到 `session.updated`。验证中发现百炼实时视频轨仅接受 H.264（`profile-level-id=42e01f`），已将 Android 编码/解码器工厂从纯软件切换为 `DefaultVideoEncoderFactory`/`DefaultVideoDecoderFactory` 以支持硬件 H.264，并补充 Android 14+ 外放音频路由。真机语音、视频理解、操作验证及长时间稳定性待测。

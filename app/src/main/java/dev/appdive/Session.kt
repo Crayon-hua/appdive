@@ -3,6 +3,8 @@ package dev.appdive
 import android.app.*
 import android.content.*
 import android.graphics.Bitmap
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.media.projection.MediaProjectionManager
 import android.os.*
 import androidx.compose.runtime.*
@@ -80,6 +82,7 @@ class Session:Service(){
   State.service=this;State.muted=false;State.paused=false;State.answer="";State.log="";State.status="正在连接";State.vision="等待采集";start=now()
   try{
    startForeground(5,notification())
+   routeSpeaker(true)
    val projection=getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK,i!!.getParcelableExtra("data",Intent::class.java)!!)!!
    val size=getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
    capture=Capture(projection,resources.displayMetrics.densityDpi,prefs.getInt("edge",960),{bmp,img,time->
@@ -191,7 +194,7 @@ class Session:Service(){
  fun end(reason:String="已结束"){
   if(State.service!==this)return
   cachedImage="";State.service=null;State.status=reason;State.vision="未共享";State.preview=null;State.control=false
-  h.removeCallbacksAndMessages(null);drop();capture?.close();capture=null
+  h.removeCallbacksAndMessages(null);drop();capture?.close();capture=null;routeSpeaker(false)
   if(prefs.getBoolean("history",false)){
    val list=JSONArray(prefs.getString("records","[]"))
    list.put(json("date" to java.text.DateFormat.getDateTimeInstance().format(java.util.Date()),"summary" to "$reason · ${(now()-start)/1000}s · $turns 轮","detail" to State.metrics+"\n"+State.log))
@@ -199,6 +202,16 @@ class Session:Service(){
    prefs.edit().putString("records",list.toString()).apply()
   }
   stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()
+ }
+ private fun routeSpeaker(on:Boolean){
+  runCatching{
+   val am=getSystemService(AudioManager::class.java)?:return
+   if(!on){am.clearCommunicationDevice();am.mode=AudioManager.MODE_NORMAL;return}
+   am.mode=AudioManager.MODE_IN_COMMUNICATION
+   val devs=am.availableCommunicationDevices
+   val external=setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO,AudioDeviceInfo.TYPE_BLE_HEADSET,AudioDeviceInfo.TYPE_WIRED_HEADSET,AudioDeviceInfo.TYPE_WIRED_HEADPHONES,AudioDeviceInfo.TYPE_USB_HEADSET)
+   if(devs.none{it.type in external}){devs.firstOrNull{it.type==AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}?.let{am.setCommunicationDevice(it)}}
+  }
  }
  override fun onDestroy(){end("服务停止");super.onDestroy()}
 }

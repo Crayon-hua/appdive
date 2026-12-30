@@ -28,10 +28,12 @@ interface ModelLink {
 class Realtime(ctx:Context,val base:String,val token:String,val event:(JSONObject)->Unit,val fail:(String)->Unit):ModelLink{
  companion object{
   private var shared:PeerConnectionFactory?=null
+  private var egl:EglBase?=null
   @Synchronized fun factory(ctx:Context):PeerConnectionFactory{
    shared?.let{return it}
    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(ctx.applicationContext).createInitializationOptions())
-   return PeerConnectionFactory.builder().setVideoEncoderFactory(SoftwareVideoEncoderFactory()).setVideoDecoderFactory(SoftwareVideoDecoderFactory()).createPeerConnectionFactory().also{shared=it}
+   val gl=runCatching{EglBase.create().also{egl=it}.eglBaseContext}.getOrNull()
+   return PeerConnectionFactory.builder().setVideoEncoderFactory(DefaultVideoEncoderFactory(gl,true,true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(gl)).createPeerConnectionFactory().also{shared=it}
   }
  }
  private val factory=factory(ctx)
@@ -76,7 +78,7 @@ class Realtime(ctx:Context,val base:String,val token:String,val event:(JSONObjec
  }
  private fun observe(dc:DataChannel){
   dc.registerObserver(object:DataChannel.Observer{
-   override fun onStateChange(){if(dc.state()==DataChannel.State.CLOSED)fail("事件通道关闭")}
+   override fun onStateChange(){if(!closed&&dc.state()==DataChannel.State.CLOSED)fail("事件通道关闭")}
    override fun onBufferedAmountChange(n:Long){}
    override fun onMessage(b:DataChannel.Buffer){
     val bytes=ByteArray(b.data.remaining());b.data.get(bytes)
