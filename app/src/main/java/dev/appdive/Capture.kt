@@ -43,7 +43,7 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
     if(reader!==src)return@setOnImageAvailableListener
     runCatching{src.acquireLatestImage()?.use{img->
      val now=SystemClock.elapsedRealtime()
-     if(paused||(!urgent&&now-last<(if(idle>10)max(2000L,period) else period)))return@use
+     if(paused||(!urgent&&now - last < (if(idle > 10)max(2000L,period) else period)))return@use
      last=now;urgent=false
      val p=img.planes[0]
      val padded=Bitmap.createBitmap(p.rowStride/p.pixelStride,y,Bitmap.Config.ARGB_8888)
@@ -74,3 +74,4 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
  }
  fun close(){paused=true;h.post{projection.unregisterCallback(callback);display?.release();reader?.close();projection.stop();thread.quitSafely()}}
 }
+

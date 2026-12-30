@@ -1,0 +1,23 @@
+services:
+  api:
+    build: ./server
+    restart: unless-stopped
+    environment:
+      APP_TOKEN: ${APP_TOKEN:?set APP_TOKEN}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
+      MODEL: ${MODEL:-gpt-realtime-2.1}
+    ports: ["127.0.0.1:8080:8080"]
+    logging:
+      options: {max-size: "5m", max-file: "3"}
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+    ports: ["80:80","443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+volumes:
+  certs: {}

@@ -1,0 +1,81 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: server/go.mod, cache-dependency-path: server/go.sum}
+      - run: |
+          go test -race ./...
+          go vet ./...
+        working-directory: server
+      - run: docker build server
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      packages: write
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.10.2'}
+      - name: Validate release commit
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+          echo "VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+      - run: gradle :app:testDebugUnitTest :app:lintDebug
+      - name: Sign and verify
+        env:
+          SIGN_KEY: ${{ secrets.SIGN_KEY }}
+          SIGN_PASS: ${{ secrets.SIGN_PASS }}
+        run: |
+          trap 'rm -f release.p12' EXIT
+          test -n "$SIGN_KEY" && test -n "$SIGN_PASS" || exit 1
+          printf '%s' "$SIGN_KEY" | base64 -d > release.p12
+          gradle --no-daemon :app:assembleRelease :app:bundleRelease
+          mkdir out
+          cp app/build/outputs/apk/release/app-release.apk out/AppDive.apk
+          cp app/build/outputs/bundle/release/app-release.aab out/AppDive.aab
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs out/AppDive.apk
+          jarsigner -verify out/AppDive.aab
+      - uses: actions/upload-artifact@v4
+        with: {name: signed, path: out/}
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        id: image
+        with:
+          context: server
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}
+      - name: Publish downloads
+        run: |
+          echo "$IMAGE ${{ steps.image.outputs.digest }}" > out/image.txt
+          tar czf out/backend.tar.gz server compose.yaml Caddyfile .env.example README.md docs
+          (cd out && sha256sum AppDive.* backend.tar.gz image.txt > SHA256SUMS)
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "AppDive $VERSION_NAME" "${flags[@]}" --notes "Android 14+ · 下载 AppDive.apk。需自托管 HTTPS 后端和 OpenAI API 额度。安装步骤及验证范围见 README。"
