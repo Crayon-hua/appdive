@@ -29,6 +29,6 @@
 
 已通过公网后端 `https://appdive.yitoolbox.com` 完成不含个人音视频的真实 WebRTC 端到端握手验证：`GET /v2/tools` 返回 9 个工具定义，`POST /v2/calls` 返回 200 及百炼 SDP Answer，ICE 建连成功，远端 `txt` DataChannel 打开并收到 `session.created`，发送 `session.update`（含工具定义与中文指令）后收到 `session.updated`。验证中发现百炼实时视频轨仅接受 H.264（`profile-level-id=42e01f`），已将 Android 编码/解码器工厂从纯软件切换为 `DefaultVideoEncoderFactory`/`DefaultVideoDecoderFactory` 以支持硬件 H.264，并补充 Android 14+ 外放音频路由。
 
-## 0.2.0-beta.3
+## 0.2.0-beta.4
 
-已通过公网后端与百炼 `qwen3.8-omni-flash-realtime` 实测 `txt` DataChannel 文本输入链路（`conversation.item.create` + `response.create` -> 正常流式返回 `response.audio_transcript.delta` 与 `response.done`）。新增跨应用可折叠打字聊天悬浮窗（带 `FLAG_SECURE` 录屏隐形、办公静默无声模式、一键红色「手动终止」按钮），并支持无障碍免弹窗自动执行（保留敏感页面与敏感动作硬拦截，且可随时在设置切回逐步弹窗确认）。真机语音、视频理解、操作验证及长时间稳定性待测。
+修复真机无法自主找目标与操作屏幕的五个根因：1）解除全屏敏感词误杀（避免因桌面「支付宝」图标或设置「密码与安全」阻断整页操作），改为精准拦截密码输入框及敏感目标动作；2）新增 1 FPS 静态画面视频帧心跳，防止硬件 H.264 编码器在静止画面丢帧导致模型看不清屏幕；3）`get_screen_info` 返回控件 0-1000 归一化坐标 `[x,y]`，新增 `tap(x,y)` 坐标点击、`open_app` 按名启动应用、`press_home` 回桌面、四方向 `swipe`、包含匹配与手势兜底 `click` 及自动聚焦 `input_text`；4）优化多步自主探索循环（单指令最多 15 步，支持悬浮窗一键红色「手动终止」）。已验证百炼实时 `function_call` 工具调用事件链路。

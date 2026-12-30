@@ -76,10 +76,13 @@ class Session:Service(){
  }
  private fun actionLabel(name:String,v:String)=when(name){
   "open_settings"->"打开系统设置"
+  "open_app"->"打开应用「$v」"
+  "press_home"->"返回桌面"
   "get_screen_info"->"读取当前画面控件"
   "click"->"点击「$v」"
+  "tap"->"点击坐标($v)"
   "input_text"->"输入「$v」"
-  "swipe"->if(v=="up")"向上滑动" else "向下滑动"
+  "swipe"->when(v){"up"->"向上滑动";"down"->"向下滑动";"left"->"向左滑动";else->"向右滑动"}
   "press_back"->"返回上一页"
   "wait"->"等待 1 秒"
   "request_confirmation"->"提示：$v"
@@ -202,8 +205,7 @@ class Session:Service(){
   val v=runCatching{JSONObject(o.getString("arguments")).optString("value")}.getOrNull()
   if(name=="stop"){freeze();reply(id,"已停止");return}
   if(stopped){reply(id,"用户已手动终止，请立即停止");return}
-  val needsFrame=name !in setOf("open_settings","get_screen_info","wait","request_confirmation")
-  if(v==null||!Policy.valid(name,v)||stepsInTurn>=8||pendingTool||State.paused||(needsFrame&&!fresh)){reply(id,"拒绝：当前状态不可执行或达到连续步骤上限");return}
+  if(v==null||!Policy.valid(name,v)||stepsInTurn>=15||pendingTool||State.paused){reply(id,"拒绝：当前状态不可执行或达到连续步骤上限");return}
   stepsInTurn++
   val t=turn
   if(name=="wait"){h.postDelayed({if(t==turn&&!stopped)reply(id,"等待结束")},1000);return}
@@ -217,8 +219,13 @@ class Session:Service(){
    pendingTool=false;State.busyAction=""
    if(t==turn&&!stopped){
     State.note("工具 $name · "+if(result.startsWith("系统"))"已提交" else "结束")
-    fresh=false;capture?.reset=true;capture?.urgent=true;State.status="核对画面";refresh()
-    h.postDelayed({if(t==turn&&!stopped)reply(id,result)},700)
+    if(name=="get_screen_info"){
+     State.status="思考中";refresh()
+     h.postDelayed({if(t==turn&&!stopped)reply(id,result)},150)
+    }else{
+     fresh=false;capture?.reset=true;capture?.urgent=true;State.status="核对画面";refresh()
+     h.postDelayed({if(t==turn&&!stopped)reply(id,result)},850)
+    }
    }else{
     refresh()
    }
@@ -267,7 +274,11 @@ class Session:Service(){
  private fun tick(){
   val elapsed=(now()-start)/1000
   if(pending!=""&&now()-sent>10000)lost("收图超时")
-  flush();if(pendingReply&&!stopped&&now()-speechEnd>500)respond()
+  flush()
+  if(frames==0&&online&&!State.paused&&!pendingTool){
+   State.preview?.let{bmp->if(link?.frame(bmp)==true){frames++;fresh=true;State.vision="视频轨道推流中"}}
+  }
+  if(pendingReply&&!stopped&&now()-speechEnd>500)respond()
   State.metrics="已用 ${elapsed}s · 采集 ${capture?.sampled?.getAndSet(0)} FPS · 更新 $count FPS · 发送 $frames FPS\n建连 ${connectMs}ms · 首字 ${first}ms\n重连 $reconnects 次 · 估算 CNY %.4f".format(cost)
   count=0;frames=0
   if(State.service===this)h.postDelayed({tick()},1000)

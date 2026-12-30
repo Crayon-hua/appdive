@@ -31,7 +31,7 @@ type api struct {
 func tools() []M {
 	var t []M
 	for name, desc := range map[string]string{
-		"open_settings": "打开系统设置首页", "get_screen_info": "读取当前窗口可见控件", "click": "点击唯一完整文字匹配的控件，value=文字", "input_text": "在当前焦点输入普通非敏感文字，value=文字", "swipe": "value=up或down", "press_back": "返回上页", "wait": "等待一秒", "request_confirmation": "value=解释需要用户确认的内容，不产生其他授权", "stop": "立即停止操作"} {
+		"open_settings": "打开系统设置首页", "open_app": "按名称打开手机已安装的应用，value=应用名称", "press_home": "返回手机桌面", "get_screen_info": "读取当前窗口可见控件文字与 0-1000 归一化坐标", "click": "按文字点击控件（支持包含匹配与坐标兜底），value=文字", "tap": "按 0-1000 归一化坐标点击屏幕，value=x,y", "input_text": "向当前页面输入框输入普通非敏感文字，value=文字", "swipe": "value=up/down/left/right", "press_back": "返回上页", "wait": "等待一秒", "request_confirmation": "value=解释需要用户确认的内容，不产生其他授权", "stop": "立即停止操作"} {
 		t = append(t, M{"type": "function", "name": name, "description": desc, "parameters": M{"type": "object", "properties": M{"value": M{"type": "string"}}, "additionalProperties": false}})
 	}
 	return t

@@ -17,7 +17,7 @@ func TestAccess(t *testing.T) {
 			t.Fatal(w.Code)
 		}
 	}
-	if len(tools()) != 9 {
+	if len(tools()) != 12 {
 		t.Fatal("tool set")
 	}
 }
