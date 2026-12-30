@@ -17,6 +17,7 @@ PY
 sleep 2
 adb shell uiautomator dump /sdcard/view.xml
 adb pull /sdcard/view.xml smoke/settings.xml
-grep -q '连接设置' smoke/settings.xml
-grep -q 'APP_TOKEN' smoke/settings.xml
+grep -q '共享整个屏幕和语音' smoke/settings.xml
+grep -q '继续授权' smoke/settings.xml
 adb shell am force-stop dev.appdive
+

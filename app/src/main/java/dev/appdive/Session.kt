@@ -97,13 +97,13 @@ class Session:Service(){
  private fun connect(){
   val g=++generation;began=now();State.status="连接中";refresh()
   try{
-   link=Realtime(this,prefs.getString("url","")!!,Vault.read(this),{e->h.post{if(g==generation)runCatching{receive(e)}.onFailure{State.note("事件解析失败")}}},{s->h.post{if(g==generation)lost(s)}}).also{it.mute(State.muted);it.connect()}
+   link=Realtime(this,"https://appdive.yitoolbox.com","",{e->h.post{if(g==generation)runCatching{receive(e)}.onFailure{State.note("事件解析失败")}}},{s->h.post{if(g==generation)lost(s)}}).also{it.mute(State.muted);it.connect()}
    h.postDelayed({if(g==generation&&!online)lost("连接超时")},35000)
   }catch(e:Exception){end("检查连接配置")}
  }
  private fun drop(){
   generation++;turn++;online=false;fresh=false;pending="";lastImage="";latest="";pendingReply=false;responding=false;pendingTool=false
-  Controls.current?.cancel();link?.report(cost-prior,turns,true);prior=cost;link?.close();link=null;State.talking=false
+  Controls.current?.cancel();prior=cost;link?.close();link=null;State.talking=false
  }
  private fun lost(reason:String){
   drop();State.note(reason);if(retry++>=4){end(reason);return}
@@ -113,10 +113,9 @@ class Session:Service(){
  private fun send(type:String,vararg p:Pair<String,Any>)=link?.send(json("type" to type,*p))==true
  private fun flush(){
   if(!online||pending!=""||latest==""||State.paused||pendingTool)return
-  val id="frame_"+now()
-  val item=json("id" to id,"type" to "message","role" to "user","content" to JSONArray().put(json("type" to "input_image","image_url" to "data:image/jpeg;base64,$latest")))
-  if(send("conversation.item.create","item" to item)){
-   latest="";sent=now();frames++;pending=id;State.vision="已发送，等待回执";State.note("发送 $id")
+  val bmp=State.preview?:return
+  if(link?.frame(bmp)==true){
+   latest="";frames++;fresh=true;State.vision="视频轨道推流中";State.note("已提交视频帧");refresh()
   }
  }
  private fun respond(){
@@ -146,7 +145,7 @@ class Session:Service(){
    pendingTool=false
    if(t==turn){
     State.note("工具 $name · "+if(result.startsWith("系统"))"已提交" else "结束")
-    link?.report(cost-prior,turns,false,name)
+    
     fresh=false;capture?.reset=true;capture?.urgent=true;State.status="核对画面"
     h.postDelayed({if(t==turn)reply(id,result)},700)
    }
@@ -154,24 +153,15 @@ class Session:Service(){
  }
  private fun receive(e:JSONObject){
   when(e.optString("type")){
-   "session.created"->{online=true;retry=0;connectMs=now()-began;State.status="在线";if(latest.isEmpty()&&!State.paused)latest=cachedImage;flush();refresh()}
-   "conversation.item.added","conversation.item.created","conversation.item.done"->{
-    val id=e.optJSONObject("item")?.optString("id")?:return
-    if(id==pending&&pending!=""){
-     if(lastImage!="")send("conversation.item.delete","item_id" to lastImage)
-     lastImage=id;pending="";ack=now();delayMs=ack-sent;
-     fresh=latest.isEmpty()&&!State.paused
-     State.vision=if(State.paused)"已暂停" else "模型会话已收图";State.note("回执 $delayMs ms");flush();refresh()
-    }
-   }
+   "session.created","session.updated"->{online=true;retry=0;connectMs=now()-began;State.status="在线";if(latest.isEmpty()&&!State.paused)latest=cachedImage;flush();refresh()}
    "input_audio_buffer.speech_started"->{turn++;pendingReply=false;actionUsed=false;Controls.current?.cancel();State.talking=true;State.status="聆听中";capture?.urgent=true}
-   "input_audio_buffer.committed"->{State.talking=false;speechEnd=now();pendingReply=true;capture?.urgent=true;val t=turn;h.postDelayed({if(t==turn)respond()},350)}
-   "response.created"->{responding=true;State.answer=""}
-   "response.output_audio_transcript.delta","response.output_text.delta"->{if(first==0L)first=now()-speechEnd;State.status="回答中";State.answer+=e.optString("delta")}
+   "input_audio_buffer.committed"->{State.talking=false;speechEnd=now();pendingReply=false;responseTurn=turn;capture?.urgent=true;val t=turn;h.postDelayed({if(t==turn)respond()},350)}
+   "response.created"->{responding=true;responseTurn=turn;first=0;State.answer=""}
+   "response.audio_transcript.delta","response.text.delta","response.output_audio_transcript.delta","response.output_text.delta"->{if(first==0L)first=now()-speechEnd;State.status="回答中";State.answer+=e.optString("delta")}
    "response.done"->{
     responding=false;val r=e.getJSONObject("response");val usage=r.optJSONObject("usage")
-    if(usage!=null){turns++;cost+=estimate(usage);link?.report(cost-prior,turns)}
-    if(cost>=prefs.getInt("budget",2)){end("已达费用上限");return}
+    if(usage!=null){turns++;cost+=estimate(usage)}
+    
     if(!State.talking)State.status="在线"
     if(r.optString("status")=="completed"&&!State.talking&&responseTurn==turn){
      val out=r.optJSONArray("output")?:return
@@ -182,7 +172,7 @@ class Session:Service(){
    "error"->{val code=e.optJSONObject("error")?.optString("code");State.note("API $code");State.status="API 错误 $code";responding=false;refresh()}
   }
  }
- fun freeze(){turn++;actionUsed=true;pendingReply=false;Controls.current?.cancel();if(responding)send("response.cancel");send("output_audio_buffer.clear");State.status="操作已停止";refresh()}
+ fun freeze(){turn++;actionUsed=true;pendingReply=false;Controls.current?.cancel();if(responding)send("response.cancel");State.status="操作已停止";refresh()}
  fun pause(){
   State.paused=!State.paused;capture?.paused=State.paused
   if(State.paused){freeze();latest="";cachedImage="";fresh=false;State.preview=null;State.vision="已暂停"}
@@ -194,7 +184,7 @@ class Session:Service(){
   val elapsed=(now()-start)/1000
   if(pending!=""&&now()-sent>10000)lost("收图超时")
   flush();if(pendingReply&&now()-speechEnd>500)respond()
-  State.metrics="已用 ${elapsed}s · 采集 ${capture?.sampled?.getAndSet(0)} FPS · 更新 $count FPS · 发送 $frames FPS\n收图 ${delayMs}ms · 建连 ${connectMs}ms · 首字 ${first}ms\n重连 $reconnects 次 · 估算 USD %.4f".format(cost)
+  State.metrics="已用 ${elapsed}s · 采集 ${capture?.sampled?.getAndSet(0)} FPS · 更新 $count FPS · 发送 $frames FPS\n建连 ${connectMs}ms · 首字 ${first}ms\n重连 $reconnects 次 · 估算 CNY %.4f".format(cost)
   count=0;frames=0
   if(State.service===this)h.postDelayed({tick()},1000)
  }
@@ -220,6 +210,7 @@ fun estimate(u:JSONObject):Double{
   val k=name+"_tokens";val c=cached?.optInt(k)?:0
   return (input.optInt(k)-c)*rate+c*discount+(output?.optInt(k)?:0)*out
  }
- return (part("text",4.0,0.4,24.0)+part("audio",32.0,0.4,64.0)+part("image",5.0,0.5,0.0))/1e6
+ return (part("text",1.5,1.5,4.5)+part("audio",6.0,6.0,12.0)+part("image",1.5,1.5,0.0))/1e6
 }
+
 

@@ -43,6 +43,8 @@ func reply(w http.ResponseWriter, v any) {
 }
 func (a *api) router() http.Handler {
 	r := chi.NewRouter()
+	r.Post("/v2/calls", qwenCall)
+	r.Get("/v2/tools", func(w http.ResponseWriter, r *http.Request) { reply(w, M{"tools": tools()}) })
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) { reply(w, M{"ok": true}) })
 	r.Group(func(r chi.Router) {
 		r.Use(func(next http.Handler) http.Handler {
@@ -79,6 +81,10 @@ func (a *api) create(w http.ResponseWriter, r *http.Request) {
 	req, err := http.NewRequestWithContext(r.Context(), "POST", a.url, bytes.NewReader(body))
 	if err != nil {
 		http.Error(w, "config", 500)
+		return
+	}
+	if a.key == "" {
+		http.Error(w, "disabled", 503)
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+a.key)
@@ -143,7 +149,7 @@ func main() {
 	if a.model == "" {
 		a.model = "gpt-realtime-2.1"
 	}
-	if len(a.token) < 32 || a.key == "" {
+	if len(a.token) < 32 || (a.key == "" && os.Getenv("DASHSCOPE_API_KEY") == "") {
 		log.Fatal("set APP_TOKEN (>=32 bytes) and OPENAI_API_KEY")
 	}
 	log.Fatal((&http.Server{Addr: ":8080", Handler: a.router(), ReadTimeout: 10 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 60 * time.Second}).ListenAndServe())
