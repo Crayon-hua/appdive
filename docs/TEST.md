@@ -27,4 +27,8 @@
 
 ## 0.2.0-beta.2
 
-已通过公网后端 `https://appdive.yitoolbox.com` 完成不含个人音视频的真实 WebRTC 端到端握手验证：`GET /v2/tools` 返回 9 个工具定义，`POST /v2/calls` 返回 200 及百炼 SDP Answer，ICE 建连成功，远端 `txt` DataChannel 打开并收到 `session.created`，发送 `session.update`（含工具定义与中文指令）后收到 `session.updated`。验证中发现百炼实时视频轨仅接受 H.264（`profile-level-id=42e01f`），已将 Android 编码/解码器工厂从纯软件切换为 `DefaultVideoEncoderFactory`/`DefaultVideoDecoderFactory` 以支持硬件 H.264，并补充 Android 14+ 外放音频路由。真机语音、视频理解、操作验证及长时间稳定性待测。
+已通过公网后端 `https://appdive.yitoolbox.com` 完成不含个人音视频的真实 WebRTC 端到端握手验证：`GET /v2/tools` 返回 9 个工具定义，`POST /v2/calls` 返回 200 及百炼 SDP Answer，ICE 建连成功，远端 `txt` DataChannel 打开并收到 `session.created`，发送 `session.update`（含工具定义与中文指令）后收到 `session.updated`。验证中发现百炼实时视频轨仅接受 H.264（`profile-level-id=42e01f`），已将 Android 编码/解码器工厂从纯软件切换为 `DefaultVideoEncoderFactory`/`DefaultVideoDecoderFactory` 以支持硬件 H.264，并补充 Android 14+ 外放音频路由。
+
+## 0.2.0-beta.3
+
+已通过公网后端与百炼 `qwen3.8-omni-flash-realtime` 实测 `txt` DataChannel 文本输入链路（`conversation.item.create` + `response.create` -> 正常流式返回 `response.audio_transcript.delta` 与 `response.done`）。新增跨应用可折叠打字聊天悬浮窗（带 `FLAG_SECURE` 录屏隐形、办公静默无声模式、一键红色「手动终止」按钮），并支持无障碍免弹窗自动执行（保留敏感页面与敏感动作硬拦截，且可随时在设置切回逐步弹窗确认）。真机语音、视频理解、操作验证及长时间稳定性待测。

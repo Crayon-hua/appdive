@@ -78,5 +78,5 @@ jobs:
           (cd out && sha256sum AppDive.* backend.tar.gz image.txt > SHA256SUMS)
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "AppDive $VERSION_NAME" "${flags[@]}" --notes "Android 14+ · 下载 AppDive.apk。内置 AppDive 服务，点击开始并授权即可。屏幕和声音发送至阿里云百炼，请避开敏感页面。"
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "AppDive $VERSION_NAME" "${flags[@]}" --notes "Android 14+ · 下载 AppDive.apk。内置 AppDive 服务，支持语音及跨应用悬浮窗打字聊天（含办公静默无声模式），无障碍操作默认免弹窗执行并可在悬浮窗一键手动终止。屏幕和声音发送至阿里云百炼，请避开敏感页面。"
 

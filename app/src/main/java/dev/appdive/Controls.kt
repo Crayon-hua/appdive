@@ -37,9 +37,15 @@ class Controls:AccessibilityService(){
  private fun label(n:Node)=(n.text?:n.contentDescription?:"").toString().trim()
  private fun safe(ns:List<Node>)=ns.none{it.isPassword||Policy.sensitive.containsMatchIn(label(it))}
  private fun describe(ns:List<Node>)=ns.map{label(it).take(64)}.filter{it.isNotBlank()}.take(40).joinToString(" | ")
- fun propose(name:String,v:String,authorized:()->Boolean,done:(String)->Unit){
+ private fun targetRoot():Node?{
+  val active=rootInActiveWindow
+  if(active!=null&&active.packageName?.toString()!=packageName)return active
+  val other=runCatching{windows?.firstOrNull{it.type==AccessibilityWindowInfo.TYPE_APPLICATION&&it.root?.packageName?.toString()!=packageName}?.root}.getOrNull()
+  return other?:active
+ }
+ fun propose(name:String,v:String,confirm:Boolean=false,authorized:()->Boolean,done:(String)->Unit){
   if(!authorized()||finish!=null||!Policy.valid(name,v)){done("禁止或忙碌");return}
-  val root=rootInActiveWindow?:return done("没有可用窗口")
+  val root=targetRoot()?:return done("没有可用窗口")
   val pkg=root.packageName.toString()
   val ns=nodes(root)
   if(!safe(ns)&&name!="open_settings"){done("敏感页面，请手动完成");return}
@@ -47,7 +53,7 @@ class Controls:AccessibilityService(){
   finish={result->finish=null;timer.removeCallbacksAndMessages(null);dialog?.dismiss();dialog=null;done(result)}
   timer.postDelayed({cancel()},30000)
   fun execute(){
-   val fresh=rootInActiveWindow
+   val fresh=targetRoot()
    if(!authorized()||fresh==null||fresh.windowId!=root.windowId||fresh.packageName.toString()!=pkg){cancel();return}
    val live=nodes(fresh)
    if(name!="open_settings"&&(!safe(live)||describe(live)!=describe(ns))){cancel();return}
@@ -57,7 +63,7 @@ class Controls:AccessibilityService(){
      "open_settings"->{startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));true}
      "press_back"->performGlobalAction(GLOBAL_ACTION_BACK)
      "click"->{
-      var n=live.singleOrNull{label(it)==v}
+      var n=live.singleOrNull{label(it)==v}?:live.firstOrNull{label(it)==v}
       while(n!=null&&!n.isClickable)n=n.parent
       n!=null&&n.isEnabled&&n.performAction(Node.ACTION_CLICK)
      }
@@ -71,7 +77,11 @@ class Controls:AccessibilityService(){
      else->true
     }
    }.getOrDefault(false)
-   finish?.invoke(if(ok)"系统已接受，请核对新画面" else "操作失败或目标不唯一")
+   finish?.invoke(if(ok)"系统已接受，请核对新画面" else "操作失败或目标未找到")
+  }
+  if(!confirm){
+   timer.postDelayed({if(finish!=null)execute()},200)
+   return
   }
   fun prompt(second:Boolean){
    val a=AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
