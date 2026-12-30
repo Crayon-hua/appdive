@@ -63,14 +63,7 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
      val hash=pixels.fold(17L){a,b->a*31+(b and 0xf8f8f8)}
      if(!reset&&hash==fingerprint){idle++;bmp.recycle();return@use}
      idle=0;reset=false;fingerprint=hash
-     var small=bmp
-     val bytes=ByteArrayOutputStream()
-     do{
-      bytes.reset();small.compress(Bitmap.CompressFormat.JPEG,65,bytes)
-      if(bytes.size()<=45000)break
-      small=Bitmap.createScaledBitmap(small,small.width*3/4,small.height*3/4,true)
-     }while(small.width>16)
-     frame(bmp,Base64.encodeToString(bytes.toByteArray(),Base64.NO_WRAP),now)
+     frame(bmp,hash.toString(),now)
     }}.onFailure{stop()}
    },h)
    if(display==null)display=projection.createVirtualDisplay("Assist",x,y,dpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,r.surface,null,h)
@@ -80,5 +73,6 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
  }
  fun close(){paused=true;h.post{projection.unregisterCallback(callback);display?.release();reader?.close();projection.stop();thread.quitSafely()}}
 }
+
 
 

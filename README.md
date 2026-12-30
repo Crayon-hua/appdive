@@ -10,38 +10,23 @@ AppDive 是一款可自托管后端的 Android 语音看屏助手。共享屏幕
 [下载测试版](https://github.com/Crayon-hua/appdive/releases) · [安装指南](docs/SETUP.md) · [接口与费用](docs/API.md) · [测试报告](docs/TEST.md) · [反馈问题](https://github.com/Crayon-hua/appdive/issues)
 
 > [!IMPORTANT]
-> 当前为 Beta 版。Android 15 模拟器已验证首次启动和配置入口。真实模型通话、跨应用操作和小米 HyperOS 兼容性仍待真机验收。使用需要自备 HTTPS 服务器及有 Realtime 权限的 OpenAI API 账户，会产生 API 费用。
+> 0.2 测试版使用阿里云百炼 Qwen Omni 实时音视频。模型服务需运营者开通，真实通话与小米兼容性待验证。0.1 旧版使用独立的 OpenAI 配对流程。
 
-## 功能
+## 手机使用
 
-- **实时语音**　通过 WebRTC 收发语音，支持静音、打断和断线重连。
-- **屏幕理解**　按画面变化发送压缩截图，分别显示采集、发送和模型会话回执。回执只代表收图。
-- **单步操作**　默认只读。启用无障碍服务并授权后，可确认点击、输入、滑动和返回等提议。
-- **会话管理**　从前台通知暂停共享或结束会话，查看延迟与费用估算。可选保存本地摘要。
+下载 0.2 系列 APK，点击「开始实时协助」，确认数据使用说明并允许麦克风和系统录屏。切到普通页面说「帮我看看这个页面」。默认只读，操作需另行开启无障碍权限并逐步确认。可通过通知暂停共享、静音或结束。
 
-## 快速开始
+## 服务端
 
-准备一台安装了 Docker Compose v2、Bash、OpenSSL 和 curl 的 Linux 主机。将域名解析到该主机，开放 TCP 80、443 端口。
+官方构建自动连接 https://appdive.yitoolbox.com 。自托管请在 Session.kt 更换域名并重新构建。将 DOMAIN、随机 APP_TOKEN（至少 32 字节，供旧接口使用）、DASHSCOPE_API_KEY 和 DASHSCOPE_WORKSPACE（北京业务空间 ID）配置到私有 .env，运行 docker compose up -d --build。不要把密钥提交到仓库。旧版 setup.sh 仅用于 OpenAI。
 
-```bash
-git clone https://github.com/Crayon-hua/appdive.git
-cd appdive
-bash setup.sh
-```
-
-1. 按提示输入域名和 OpenAI API Key。脚本生成 APP_TOKEN，并启动 Go 服务和 Caddy。
-2. 在 Android 14 或更高版本的手机上安装 [AppDive.apk](https://github.com/Crayon-hua/appdive/releases/download/v0.1.0-beta.1/AppDive.apk)。
-3. 打开「设置」，填写 HTTPS 地址和 APP_TOKEN，选择「验证并保存」。OpenAI API Key 仅放在服务器上。
-4. 点击「开始实时协助」，授权后切换到普通页面，试着问「你现在看到什么？」
-
-遇到连接问题、需要启用 MySQL 或自行构建 APK，请查看[部署、开发与发布指南](docs/SETUP.md)。
-
+GET /v2/tools 返回可用工具，POST /v2/calls 代理 SDP 协商。服务端只向固定的百炼地址传递密钥，手机直接使用 WebRTC 传输音视频。未配置时返回 503。公开接口无需账户，任何人都可能使用，默认单进程每小时最多发起 60 次协商。此限制不保证费用上限，请配置云端额度监控。旧版文档只适用于 v0.1。
 ## 架构与数据流
 
 ```mermaid
 flowchart LR
-    A[Android 客户端] -->|HTTPS 鉴权与用量| B[Go 后端]
-    B -->|申请短期凭证| C[OpenAI Realtime]
+    A[Android 客户端] -->|HTTPS 会话协商| B[Go 后端]
+    B -->|SDP 协商| C[Qwen Omni Realtime]
     B -->|可选审计| D[(MySQL)]
     A <-->|WebRTC 音频、截图与工具事件| C
     A -->|本机确认| E[Android 无障碍服务]
@@ -56,7 +41,7 @@ flowchart LR
 
 ## 隐私与安全
 
-自托管后端负责鉴权和计量。语音和截图由手机直接发送至 OpenAI，可能包含通知、私人消息等敏感信息。进入支付、密码或验证码页面前请结束共享。暂停无法撤回已经发送的内容。
+自托管后端负责鉴权和计量。语音和截图由手机直接发送至阿里云百炼，可能包含通知、私人消息等敏感信息。进入支付、密码或验证码页面前请结束共享。暂停无法撤回已经发送的内容。
 
 请勿公开令牌、密钥、签名文件或未经脱敏的日志。漏洞报告请参阅[安全政策](SECURITY.md)。
 
@@ -71,3 +56,4 @@ flowchart LR
 ## 许可证
 
 本项目采用 [MIT License](LICENSE)。第三方依赖遵循各自的许可证。
+

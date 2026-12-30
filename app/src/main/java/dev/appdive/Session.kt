@@ -86,7 +86,7 @@ class Session:Service(){
     h.post{
      if(State.service===this&&!State.paused&&!pendingTool){
       if(img.isEmpty()){fresh=false;latest="";cachedImage="";State.preview=null;State.vision="共享内容不可见";return@post}
-      count++;cachedImage=img;State.preview=bmp;latest=img;fresh=false;State.vision="已编码";State.note("编码 ${now()-time} ms");flush()
+      count++;cachedImage=img;State.preview=bmp;latest=img;fresh=false;State.vision="已采集";State.note("采样 ${now()-time} ms");flush()
      }
     }
    },{h.post{end("共享中断")}}).also{it.period=prefs.getInt("period",1000).toLong();it.start(size.width(),size.height())}
@@ -106,7 +106,7 @@ class Session:Service(){
   Controls.current?.cancel();prior=cost;link?.close();link=null;State.talking=false
  }
  private fun lost(reason:String){
-  drop();State.note(reason);if(retry++>=4){end(reason);return}
+  drop();State.note(reason);if(reason=="HTTP 503"){end("服务暂未开通");return};if(retry++>=4){end(reason);return}
   reconnects++;State.status="$reason · 正在重连";refresh()
   h.postDelayed({connect()},1000L shl retry)
  }
@@ -212,5 +212,6 @@ fun estimate(u:JSONObject):Double{
  }
  return (part("text",1.5,1.5,4.5)+part("audio",6.0,6.0,12.0)+part("image",1.5,1.5,0.0))/1e6
 }
+
 
 
