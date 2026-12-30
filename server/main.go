@@ -104,6 +104,7 @@ func (a *api) create(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	a.sessions[id] = session{Until: now.Add(time.Hour)}
 	a.mu.Unlock()
+	persist(id, session{}, false, "")
 	log.Println("created", id[:8])
 	reply(w, M{"id": id, "value": out.Value, "expires_at": out.Expires, "model": a.model})
 }
@@ -132,10 +133,12 @@ func (a *api) update(w http.ResponseWriter, r *http.Request) {
 	if v.End {
 		delete(a.sessions, id)
 	}
+	persist(id, s, v.End, v.Action)
 	log.Printf("session=%s turns=%d usd=%.6f end=%t action=%q", id[:8], s.Turns, s.USD, v.End, v.Action)
 	reply(w, s)
 }
 func main() {
+	initStore()
 	a := &api{token: os.Getenv("APP_TOKEN"), key: os.Getenv("OPENAI_API_KEY"), model: os.Getenv("MODEL"), url: "https://api.openai.com/v1/realtime/client_secrets", sessions: map[string]session{}}
 	if a.model == "" {
 		a.model = "gpt-realtime-2.1"
