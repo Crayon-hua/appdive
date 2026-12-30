@@ -19,6 +19,7 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
  @Volatile var period=1000L
  @Volatile var urgent=false
  @Volatile var reset=true
+ val sampled=java.util.concurrent.atomic.AtomicInteger()
  private var last=0L
  private var fingerprint=0L
  private var idle=0
@@ -45,10 +46,14 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
      val now=SystemClock.elapsedRealtime()
      val interval = if (idle > 10) max(2000L, period) else period
      if (paused || (!urgent && (now - last) < interval)) return@use
-     last=now;urgent=false
+     last=now;urgent=false;sampled.incrementAndGet()
      val p=img.planes[0]
      val padded=Bitmap.createBitmap(p.rowStride/p.pixelStride,y,Bitmap.Config.ARGB_8888)
-     padded.copyPixelsFromBuffer(p.buffer)
+     val buffer=p.buffer
+     if(buffer.remaining()<padded.byteCount){
+      val copy=java.nio.ByteBuffer.allocateDirect(padded.byteCount)
+      copy.put(buffer);copy.rewind();padded.copyPixelsFromBuffer(copy)
+     }else padded.copyPixelsFromBuffer(buffer)
      val bmp=Bitmap.createBitmap(padded,0,0,x,y)
      if(padded!==bmp)padded.recycle()
      val pixels=IntArray(48*72)
@@ -75,4 +80,5 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
  }
  fun close(){paused=true;h.post{projection.unregisterCallback(callback);display?.release();reader?.close();projection.stop();thread.quitSafely()}}
 }
+
 

@@ -55,6 +55,8 @@ class Session:Service(){
  private var pendingReply=false
  private val handled=mutableSetOf<String>()
  private var began=0L
+ private var responseTurn=-1
+ private var cachedImage=""
  private fun now()=SystemClock.elapsedRealtime()
  override fun onBind(intent:Intent?)=null
  private fun notification():Notification{
@@ -83,8 +85,8 @@ class Session:Service(){
    capture=Capture(projection,resources.displayMetrics.densityDpi,prefs.getInt("edge",960),{bmp,img,time->
     h.post{
      if(State.service===this&&!State.paused&&!pendingTool){
-      if(img.isEmpty()){fresh=false;latest="";State.preview=null;State.vision="共享内容不可见";return@post}
-      count++;State.preview=bmp;latest=img;fresh=false;State.vision="已编码";State.note("编码 ${now()-time} ms");flush()
+      if(img.isEmpty()){fresh=false;latest="";cachedImage="";State.preview=null;State.vision="共享内容不可见";return@post}
+      count++;cachedImage=img;State.preview=bmp;latest=img;fresh=false;State.vision="已编码";State.note("编码 ${now()-time} ms");flush()
      }
     }
    },{h.post{end("共享中断")}}).also{it.period=prefs.getInt("period",1000).toLong();it.start(size.width(),size.height())}
@@ -121,7 +123,7 @@ class Session:Service(){
   if(!pendingReply||responding||!online||pendingTool)return
   if(!State.paused&&(!fresh||pending!=""||latest!="")&&now()-speechEnd<2200)return
   if(!fresh||State.paused)send("conversation.item.create","item" to json("type" to "message","role" to "user","content" to JSONArray().put(json("type" to "input_text","text" to "系统提示：当前无可靠新画面，不要引用旧截图或操作。"))))
-  if(send("response.create")){pendingReply=false;responding=true;State.status="思考中";first=0;State.answer=""}
+  if(send("response.create")){responseTurn=turn;pendingReply=false;responding=true;State.status="思考中";first=0;State.answer=""}
  }
  private fun reply(id:String,text:String){
   if(send("conversation.item.create","item" to json("type" to "function_call_output","call_id" to id,"output" to text))){
@@ -152,7 +154,7 @@ class Session:Service(){
  }
  private fun receive(e:JSONObject){
   when(e.optString("type")){
-   "session.created"->{online=true;retry=0;connectMs=now()-began;State.status="在线";capture?.reset=true;flush();refresh()}
+   "session.created"->{online=true;retry=0;connectMs=now()-began;State.status="在线";if(latest.isEmpty()&&!State.paused)latest=cachedImage;flush();refresh()}
    "conversation.item.added","conversation.item.created","conversation.item.done"->{
     val id=e.optJSONObject("item")?.optString("id")?:return
     if(id==pending&&pending!=""){
@@ -171,7 +173,7 @@ class Session:Service(){
     if(usage!=null){turns++;cost+=estimate(usage);link?.report(cost-prior,turns)}
     if(cost>=prefs.getInt("budget",2)){end("已达费用上限");return}
     if(!State.talking)State.status="在线"
-    if(r.optString("status")=="completed"&&!State.talking){
+    if(r.optString("status")=="completed"&&!State.talking&&responseTurn==turn){
      val out=r.optJSONArray("output")?:return
      for(i in 0 until out.length()){val o=out.getJSONObject(i);if(o.optString("type")=="function_call")tool(o)}
     }else if(r.optString("status")=="failed"){State.status="回答失败";State.note("模型未能回答")}
@@ -183,7 +185,7 @@ class Session:Service(){
  fun freeze(){turn++;actionUsed=true;pendingReply=false;Controls.current?.cancel();if(responding)send("response.cancel");send("output_audio_buffer.clear");State.status="操作已停止";refresh()}
  fun pause(){
   State.paused=!State.paused;capture?.paused=State.paused
-  if(State.paused){freeze();latest="";fresh=false;State.preview=null;State.vision="已暂停"}
+  if(State.paused){freeze();latest="";cachedImage="";fresh=false;State.preview=null;State.vision="已暂停"}
   else{capture?.reset=true;capture?.urgent=true;State.vision="等待新画面";State.status=if(online)"在线" else "连接中"}
   refresh()
  }
@@ -192,13 +194,13 @@ class Session:Service(){
   val elapsed=(now()-start)/1000
   if(pending!=""&&now()-sent>10000)lost("收图超时")
   flush();if(pendingReply&&now()-speechEnd>500)respond()
-  State.metrics="已用 ${elapsed}s · 更新 $count FPS · 发送 $frames FPS\n收图 ${delayMs}ms · 建连 ${connectMs}ms · 首字 ${first}ms\n重连 $reconnects 次 · 估算 USD %.4f".format(cost)
+  State.metrics="已用 ${elapsed}s · 采集 ${capture?.sampled?.getAndSet(0)} FPS · 更新 $count FPS · 发送 $frames FPS\n收图 ${delayMs}ms · 建连 ${connectMs}ms · 首字 ${first}ms\n重连 $reconnects 次 · 估算 USD %.4f".format(cost)
   count=0;frames=0
   if(State.service===this)h.postDelayed({tick()},1000)
  }
  fun end(reason:String="已结束"){
   if(State.service!==this)return
-  State.service=null;State.status=reason;State.vision="未共享";State.preview=null;State.control=false
+  cachedImage="";State.service=null;State.status=reason;State.vision="未共享";State.preview=null;State.control=false
   h.removeCallbacksAndMessages(null);drop();capture?.close();capture=null
   if(prefs.getBoolean("history",false)){
    val list=JSONArray(prefs.getString("records","[]"))
@@ -220,3 +222,4 @@ fun estimate(u:JSONObject):Double{
  }
  return (part("text",4.0,0.4,24.0)+part("audio",32.0,0.4,64.0)+part("image",5.0,0.5,0.0))/1e6
 }
+

@@ -42,7 +42,7 @@ class MainActivity:ComponentActivity(){
   }else msg="未授权屏幕共享"
  }
  private val permission=registerForActivityResult(RequestMultiplePermissions()){
-  if(checkSelfPermission(RECORD_AUDIO)==0){
+  if(checkSelfPermission(RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED){
    val m=getSystemService(MediaProjectionManager::class.java)
    projection.launch(m.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay()))
   }else msg="请在系统设置允许麦克风"
@@ -159,7 +159,7 @@ class MainActivity:ComponentActivity(){
   }
   heading("权限与隐私")
   box{
-   Text("屏幕共享 · 每次询问\n麦克风 · "+if(checkSelfPermission(RECORD_AUDIO)==0)"允许" else "尚未授权")
+   Text("屏幕共享 · 每次询问\n麦克风 · "+if(checkSelfPermission(RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED)"允许" else "尚未授权")
    Text("无障碍服务会读取当前窗口并执行经你确认的动作。只在本次会话启用。")
    if(!access)TextButton({startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("前往系统无障碍设置")}
    else Row{Checkbox(State.control,{State.control=it});Text("允许本次逐步操作")}
@@ -175,3 +175,4 @@ class MainActivity:ComponentActivity(){
   box{Text(title);TextButton({n=values[(values.indexOf(n)+1)%values.size];p.edit().putInt(key,n).apply()}){Text(label(n)+"　点击切换")}}
  }
 }
+
