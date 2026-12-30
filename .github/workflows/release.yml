@@ -74,7 +74,7 @@ jobs:
       - name: Publish downloads
         run: |
           echo "$IMAGE ${{ steps.image.outputs.digest }}" > out/image.txt
-          tar czf out/backend.tar.gz server setup.sh compose*.yaml Caddyfile .env.example README.md docs
+          tar czf out/backend.tar.gz server setup.sh compose*.yaml Caddyfile .env.example README.md LICENSE SECURITY.md CONTRIBUTING.md docs
           (cd out && sha256sum AppDive.* backend.tar.gz image.txt > SHA256SUMS)
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
