@@ -14,3 +14,9 @@
 |成本与延迟|对照账单与收图、首字延迟 P95|待测|
 
 每次记录机型、系统完整版本、安全补丁、构建标签、权限、网络及脱敏错误。任何未授权执行或上传应立即停止测试。
+
+## 已验证的 CI 结果
+
+- [标签 Verify](https://github.com/Crayon-hua/appdive/actions/runs/52706467275) 通过 Kotlin 编译、Debug APK、Android Lint、工具参数策略单测、Go race 测试、go vet 和后端镜像构建。
+- [Android 15 模拟器](https://github.com/Crayon-hua/appdive/actions/runs/52706559612) 安装同一客户端源码构建的 Debug APK，验证首页可启动、未配置时点击开始进入服务器设置并显示 APP_TOKEN 输入框。该测试使用 x86_64 API 35 模拟器，未连接真实账户。
+- [发布任务](https://github.com/Crayon-hua/appdive/actions/runs/52706467474) 已通过 APK 签名校验和 AAB 验证。证书 SHA-256 为 0B:0F:F8:A6:FD:F2:3F:6A:96:36:DC:6D:86:AE:77:6B:59:9F:D5:BA:E6:CE:C8:F7:8A:70:01:C9:21:B1:17:2C。
