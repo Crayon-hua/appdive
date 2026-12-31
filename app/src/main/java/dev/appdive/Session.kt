@@ -176,8 +176,11 @@ class Session:Service(){
  private var voiceId=""
  private var responseId=""
  private var waitFrame:(()->Unit)?=null
+ private var collecting=false
+ private var lastFailure=""
+ private var failures=0
  private fun resetQueue(){
-  turn++;calls.clear();waitFrame=null;pendingTool=false;voiceId="";responseId=""
+  turn++;collecting=false;lastFailure="";failures=0;calls.clear();waitFrame=null;pendingTool=false;voiceId="";responseId=""
  }
  private fun shortcut(text:String):Boolean{
   val (name,v)=Shortcuts.parse(text,Controls.current?.labels()?:emptySet())?:return false
@@ -211,7 +214,7 @@ class Session:Service(){
   calls.addLast(o);drain()
  }
  private fun drain(){
-  if(stopped||pendingTool||waitFrame!=null||calls.isEmpty())return
+  if(collecting||stopped||pendingTool||waitFrame!=null||calls.isEmpty())return
   tool(calls.removeFirst())
  }
  private fun afterFrame(block:()->Unit){
@@ -238,7 +241,7 @@ class Session:Service(){
   refresh()
  }
  private fun respond(){
-  if(waitFrame!=null||calls.isNotEmpty()||!pendingReply||responding||!online||pendingTool||stopped)return
+  if(collecting||waitFrame!=null||calls.isNotEmpty()||!pendingReply||responding||!online||pendingTool||stopped)return
   if(!State.paused&&(!fresh||pending!=""||latest!="")&&now()-speechEnd<300)return
   if(!fresh||State.paused)send("conversation.item.create","item" to json("type" to "message","role" to "user","content" to JSONArray().put(json("type" to "input_text","text" to "系统提示：当前无可靠新画面，不要引用旧截图或操作。"))))
   if(send("response.create")){responseTurn=turn;pendingReply=false;responding=true;State.status="思考中";first=0;State.answer="";refresh()}
@@ -269,6 +272,12 @@ class Session:Service(){
   c.propose(name,v,State.confirmEach,{State.control&&online&&t==turn&&!State.paused&&!stopped}){result->
    pendingTool=false;State.busyAction=""
    if(t==turn&&!stopped){
+    if(result.contains("失败")||result.startsWith("找不到")||result.startsWith("未在")||result.startsWith("无法")||result.startsWith("未确认")){
+     val signature="$name|$v"
+     failures=if(signature==lastFailure)failures+1 else 1
+     lastFailure=signature
+     if(failures>=2){freeze();State.status="操作未完成";appendMsg("sys","$result。已停止重复尝试。");refresh();return@propose}
+    }
     State.note("工具 $name · "+if(result.startsWith("系统"))"已提交" else "结束")
     if(name=="get_screen_info"){
      State.status="思考中";refresh()
@@ -277,7 +286,10 @@ class Session:Service(){
      if(!result.startsWith("系统"))appendMsg("sys",result)
      fresh=false;capture?.reset=true;capture?.urgent=true;State.status="核对画面";refresh()
      capture?.boost()
-     afterFrame{if(t==turn&&!stopped)reply(id,result)}
+     afterFrame{if(t==turn&&!stopped){
+      if(!fresh){calls.clear();State.note("新画面超时，撤销后续动作")}
+      reply(id,if(fresh)result else "$result；暂未收到新画面，请先核对页面")
+     }}
     }
    }else{
     refresh()
@@ -307,9 +319,11 @@ class Session:Service(){
     }
     if(!State.talking&&!stopped&&!pendingTool&&waitFrame==null)State.status="在线"
     if(!stopped&&r.optString("status")=="completed"&&!State.talking&&responseTurn==turn){
+     collecting=true
      r.optJSONArray("output")?.let{out->
       for(i in 0 until out.length()){val o=out.getJSONObject(i);if(o.optString("type")=="function_call")queue(o)}
      }
+     collecting=false;drain()
     }else if(r.optString("status")=="failed"){State.status="回答失败";State.note("模型未能回答")}
     respond();refresh()
    }
@@ -377,5 +391,6 @@ fun estimate(u:JSONObject):Double{
  }
  return (part("text",1.5,1.5,4.5)+part("audio",6.0,6.0,12.0)+part("image",1.5,1.5,0.0))/1e6
 }
+
 
 
