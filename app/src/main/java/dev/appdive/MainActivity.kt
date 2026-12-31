@@ -111,7 +111,7 @@ class MainActivity:ComponentActivity(){
      }
     }){padding->
      key(page){
-      Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+      Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         DiveIcon(1,foam)
         Text(listOf("AppDive","实时助手","会话历史","偏好设置")[page],fontSize=23.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
@@ -128,7 +128,7 @@ class MainActivity:ComponentActivity(){
       }
      }
     }
-    if(show)AlertDialog(onDismissRequest={show=false},title={Text("共享整个屏幕和语音")},text={Text("屏幕截图和声音将发送至阿里云百炼，用于实时分析。请避开敏感应用。暂停不会撤回已发送的内容。仅共享整个屏幕时可启用跨应用操作。\n\n可随时在悬浮窗终止操作。\n\n服务状态：$check。服务可达后才会申请授权。")},confirmButton={TextButton({probe(true)},enabled=!probing){Text(if(probing)"正在检测" else if(check=="服务可达")"继续授权" else "重新检测")}},dismissButton={TextButton({show=false}){Text("取消")}})
+    if(show)AlertDialog(onDismissRequest={show=false},containerColor=panel,title={Text(if(check=="服务可达")"共享整个屏幕和语音" else "暂时无法连接")},text={Text(if(check!="服务可达")"$check。请检查网络或稍后重试。手机尚未开始录屏或录音，仍可使用首页的本机操作。" else "屏幕截图和声音将发送至阿里云百炼，用于实时分析。请避开敏感应用。暂停不会撤回已发送的内容。仅共享整个屏幕时可启用跨应用操作。\n\n可随时在悬浮窗终止操作。\n\n服务状态：$check。服务可达后才会申请授权。")},confirmButton={TextButton({probe(true)},enabled=!probing){Text(if(probing)"正在检测" else if(check=="服务可达")"继续授权" else "重新检测")}},dismissButton={TextButton({show=false}){Text("取消")}})
    }
   }
  }
@@ -139,14 +139,14 @@ class MainActivity:ComponentActivity(){
  @Composable private fun hero(){
   Box{
    Horizon()
-   Column(Modifier.padding(21.dp)){
-    Text("实时看屏助手",color=Color.White,fontWeight=FontWeight.Bold,fontSize=25.sp)
-    Text("把问题说出来，我陪你看。",color=Color.White,fontSize=14.sp)
+   Column(Modifier.padding(16.dp)){
+    Text("实时看屏助手",color=Color.White,fontWeight=FontWeight.Bold,fontSize=22.sp)
+    Text("边看屏，边对话",color=Color.White,fontSize=14.sp)
    }
   }
  }
  @Composable private fun startButton(){
-  Row(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(21.dp))
+  Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(21.dp))
    .background(Brush.horizontalGradient(listOf(foam,Color(0xffa5dcff))))
    .clickable{if(State.service!=null)page=1 else show=true}.padding(horizontal=22.dp),
    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
@@ -157,14 +157,14 @@ class MainActivity:ComponentActivity(){
  @Composable private fun quickCaps(){
   if(!probing&&check!="服务可达"&&State.service==null){
    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-    Text("暂时连不上云端，仍可使用下方快捷操作。",color=Color(0xffffce9c),fontSize=13.sp,modifier=Modifier.weight(1f))
+    Text("云端离线，本机操作可用",color=Color(0xffffce9c),fontSize=13.sp,modifier=Modifier.weight(1f))
     TextButton({probe(false)}){Text("重试")}
    }
   }
   Text("本机快捷操作",fontSize=16.sp,fontWeight=FontWeight.SemiBold)
   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
    listOf("微信","设置").forEachIndexed{i,name->
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(if(i==0)Color(0xff103637) else Color(0xff192c49)).clickable{localApp(name)}.padding(17.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(if(i==0)Color(0xff103637) else Color(0xff192c49)).clickable{localApp(name)}.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
      if(i==0)Canvas(Modifier.size(25.dp)){
       drawCircle(foam,size.width*.37f,Offset(size.width*.38f,size.height*.4f))
       drawCircle(Color(0xff103637),size.width*.36f,Offset(size.width*.69f,size.height*.66f))
@@ -293,6 +293,7 @@ class MainActivity:ComponentActivity(){
   box{Text(title);TextButton({n=values[(values.indexOf(n)+1)%values.size];p.edit().putInt(key,n).apply()}){Text(label(n)+"　点击切换")}}
  }
 }
+
 
 
 

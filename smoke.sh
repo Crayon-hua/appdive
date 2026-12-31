@@ -18,9 +18,10 @@ PY
 sleep 2
 adb shell uiautomator dump /sdcard/view.xml
 adb pull /sdcard/view.xml smoke/settings.xml
-grep -q '共享整个屏幕和语音' smoke/settings.xml
+grep -Eq '共享整个屏幕和语音|暂时无法连接' smoke/settings.xml
 grep -Eq '继续授权|重新检测|正在检测' smoke/settings.xml
 adb exec-out screencap -p > smoke/disclosure.png
 adb shell am force-stop dev.appdive
+
 
 

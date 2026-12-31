@@ -22,7 +22,8 @@ val cloud=Color(0xff9fb5c9)
 @Composable fun Horizon(compact:Boolean=false){
  val cycle=rememberInfiniteTransition(label="tide")
  val phase by cycle.animateFloat(0f,6.283185f,infiniteRepeatable(tween(9000,easing=LinearEasing)),label="drift")
- Canvas(Modifier.fillMaxWidth().height(if(compact)112.dp else 224.dp).clip(RoundedCornerShape(28.dp))){
+ val small=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp<720
+ Canvas(Modifier.fillMaxWidth().height(if(compact)112.dp else if(small)162.dp else 224.dp).clip(RoundedCornerShape(28.dp))){
   val w=size.width;val h=size.height
   drawRect(Brush.verticalGradient(listOf(Color(0xff182458),Color(0xff5267bc),Color(0xffebaccc),Color(0xffffd9c3))))
   repeat(68){i->
@@ -30,7 +31,7 @@ val cloud=Color(0xff9fb5c9)
    val y=((i*37)%79)/160f
    drawCircle(Color.White,(.45f+i%4*.19f).dp.toPx(),Offset(x*w,y*h),alpha=.55f+.4f*sin(i+phase))
   }
-  val sun=Offset(w*.68f,h*(.47f+.02f*sin(phase)))
+  val sun=Offset(w*.8f,h*(.51f+.02f*sin(phase)))
   drawCircle(Brush.radialGradient(listOf(Color(0xaaffeed9),Color.Transparent),sun,h*.51f),h*.51f,sun)
   drawCircle(Brush.verticalGradient(listOf(Color(0xfffffceb),Color(0xffffc8cb)),sun.y-h*.19f,sun.y+h*.19f),h*.19f,sun)
   val colors=listOf(0xff8c78b4,0xff645da5,0xff414d92,0xff22416c,0xff11344e,0xff0a243b)
@@ -47,11 +48,12 @@ val cloud=Color(0xff9fb5c9)
    drawPath(path,Color(color))
   }
   repeat(3){i->
-   val x=w*(.225f+i*.068f)+sin(phase)*w*.035f
-   val y=h*(.28f+.046f*(i%2))+.01f*h*cos(phase+i)
+   val x=w*(.69f+i*.068f)+sin(phase)*w*.035f
+   val y=h*(.17f+.046f*(i%2))+.01f*h*cos(phase+i)
    val a=h*(.038f-.006f*i)
    drawPath(Path().apply{moveTo(x-a,y-a*.48f);quadraticBezierTo(x-a*.3f,y-a*.5f,x,y);quadraticBezierTo(x+a*.2f,y-a*.6f,x+a,y-a*.55f)},Color.White,style=Stroke(1.4.dp.toPx(),cap=StrokeCap.Round))
   }
+  drawRect(Brush.horizontalGradient(listOf(Color(0x66111c42),Color.Transparent)))
   repeat(47){i->
    val x=i/46f
    val a=(2+14*abs(sin(phase*2+x*14))*sin(x*3.14159f)).dp.toPx()
@@ -74,3 +76,4 @@ val cloud=Color(0xff9fb5c9)
   }
  }
 }
+
