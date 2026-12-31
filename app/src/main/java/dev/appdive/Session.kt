@@ -183,6 +183,7 @@ class Session:Service(){
   val (name,v)=Shortcuts.parse(text,Controls.current?.labels()?:emptySet())?:return false
   if(name=="stop"){freeze();return true}
   if(!Policy.valid(name,v))return false
+  State.answer=""
   localTurn=turn
   if(responding){send("response.cancel");responding=false}
   val c=Controls.current
@@ -254,7 +255,8 @@ class Session:Service(){
   val v=runCatching{JSONObject(o.getString("arguments")).optString("value")}.getOrNull()
   if(name=="stop"){freeze();reply(id,"已停止");return}
   if(stopped){reply(id,"用户已手动终止，请立即停止");return}
-  if(v==null||!Policy.valid(name,v)||stepsInTurn>=15||pendingTool||State.paused){reply(id,"拒绝：当前状态不可执行或达到连续步骤上限");return}
+  if(stepsInTurn>=15){freeze();appendMsg("sys","已到达单次任务上限，请确认下一步");refresh();return}
+  if(v==null||!Policy.valid(name,v)||pendingTool||State.paused){reply(id,"拒绝：当前状态不可执行或达到连续步骤上限");return}
   stepsInTurn++
   val t=turn
   if(name=="wait"){pendingTool=true;h.postDelayed({if(t==turn&&!stopped){pendingTool=false;reply(id,"等待结束")}},1000);return}
@@ -272,6 +274,7 @@ class Session:Service(){
      State.status="思考中";refresh()
      reply(id,result)
     }else{
+     if(!result.startsWith("系统"))appendMsg("sys",result)
      fresh=false;capture?.reset=true;capture?.urgent=true;State.status="核对画面";refresh()
      capture?.boost()
      afterFrame{if(t==turn&&!stopped)reply(id,result)}
@@ -291,7 +294,7 @@ class Session:Service(){
     if(responding&&responseId.isNotBlank()&&responseId==e.optString("response_id")&&!State.talking&&turn==responseTurn&&e.optString("name") in setOf("get_screen_info","open_app","open_settings","press_home"))queue(e)
    }
    "response.created"->{responseId=e.optJSONObject("response")?.optString("id").orEmpty();if(stopped||localTurn==turn){send("response.cancel");return};responding=true;responseTurn=turn;first=0;State.answer="";refresh()}
-   "response.audio_transcript.delta","response.text.delta","response.output_audio_transcript.delta","response.output_text.delta"->{if(first==0L)first=now()-speechEnd;State.status="回答中";State.answer+=e.optString("delta");overlay?.update()}
+   "response.audio_transcript.delta","response.text.delta","response.output_audio_transcript.delta","response.output_text.delta"->{if(localTurn==turn||stopped)return;if(first==0L)first=now()-speechEnd;State.status="回答中";State.answer+=e.optString("delta");overlay?.update()}
    "response.done"->{
     val r=e.getJSONObject("response")
     if(responseId.isNotBlank()&&responseId!=r.optString("id"))return
@@ -302,7 +305,7 @@ class Session:Service(){
     if(State.answer.isNotBlank()&&State.messages.lastOrNull()?.let{it.role=="ai"&&it.text==State.answer}!=true){
      appendMsg("ai",State.answer)
     }
-    if(!State.talking&&!stopped)State.status="在线"
+    if(!State.talking&&!stopped&&!pendingTool&&waitFrame==null)State.status="在线"
     if(!stopped&&r.optString("status")=="completed"&&!State.talking&&responseTurn==turn){
      r.optJSONArray("output")?.let{out->
       for(i in 0 until out.length()){val o=out.getJSONObject(i);if(o.optString("type")=="function_call")queue(o)}
@@ -374,4 +377,5 @@ fun estimate(u:JSONObject):Double{
  }
  return (part("text",1.5,1.5,4.5)+part("audio",6.0,6.0,12.0)+part("image",1.5,1.5,0.0))/1e6
 }
+
 

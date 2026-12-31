@@ -105,7 +105,32 @@ class Controls:AccessibilityService(){
   val other=runCatching{windows?.firstOrNull{it.type==AccessibilityWindowInfo.TYPE_APPLICATION&&it.root?.packageName?.toString()!=packageName}?.root}.getOrNull()
   return other?:active
  }
+ private fun pulse(x:Float,y:Float){
+  val wm=getSystemService(WindowManager::class.java)
+  val size=(52*resources.displayMetrics.density).toInt()
+  val ring=android.view.View(this).apply{
+   importantForAccessibility=android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+   background=android.graphics.drawable.GradientDrawable().apply{
+    shape=android.graphics.drawable.GradientDrawable.OVAL
+    setColor(0x226FE8DC)
+    setStroke((2*resources.displayMetrics.density).toInt(),0xFF71E8D5.toInt())
+   }
+   scaleX=.4f;scaleY=.4f
+  }
+  val layout=WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+   WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+   android.graphics.PixelFormat.TRANSLUCENT).apply{
+    gravity=android.view.Gravity.TOP or android.view.Gravity.LEFT
+    this.x=x.toInt()-size/2;this.y=y.toInt()-size/2
+   }
+  runCatching{
+   wm.addView(ring,layout)
+   ring.animate().scaleX(1.1f).scaleY(1.1f).alpha(0f).setDuration(320).start()
+   ring.postDelayed({runCatching{wm.removeView(ring)}},360)
+  }
+ }
  private fun tapPixel(px:Float,py:Float):Boolean{
+  pulse(px,py)
   val path=Path().apply{moveTo(px,py);lineTo(px+1f,py+1f)}
   return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,90)).build(),null,null)
  }
@@ -182,7 +207,9 @@ class Controls:AccessibilityService(){
       if(match.isPassword||Policy.sensitive.containsMatchIn(label(match)))return@runCatching "命中敏感控件，已拦截"
       var clickable:Node?=match
       while(clickable!=null&&!clickable.isClickable)clickable=clickable.parent
+      val bounds=Rect();match.getBoundsInScreen(bounds)
       val clicked=clickable!=null&&clickable.isEnabled&&clickable.performAction(Node.ACTION_CLICK)
+      if(clicked)pulse(bounds.exactCenterX(),bounds.exactCenterY())
       if(clicked)return@runCatching "系统已点击「${label(match)}」，请核对新画面"
       val r=Rect();match.getBoundsInScreen(r)
       if(!r.isEmpty&&tapPixel(r.centerX().toFloat(),r.centerY().toFloat()))"系统已点击「${label(match)}」坐标，请核对新画面"
@@ -218,7 +245,13 @@ class Controls:AccessibilityService(){
         else->{moveTo(w*0.18f,h*0.5f);lineTo(w*0.82f,h*0.5f)}
        }
       }
-      if(dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,420)).build(),null,null))"系统已向 $v 滑动，请核对新画面" else "滑动失败"
+      val task=finish
+      val callback=object:GestureResultCallback(){
+       override fun onCompleted(gestureDescription:GestureDescription){if(task===finish)task?.invoke("滑动完成，请检查画面")}
+       override fun onCancelled(gestureDescription:GestureDescription){if(task===finish)task?.invoke("滑动被打断")}
+      }
+      if(dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,300)).build(),callback,timer))return
+      "滑动失败"
      }
      else->"系统已接受"
     }
@@ -247,4 +280,5 @@ class Controls:AccessibilityService(){
   prompt(false)
  }
 }
+
 

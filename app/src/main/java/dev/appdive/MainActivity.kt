@@ -148,6 +148,12 @@ class MainActivity:ComponentActivity(){
    Text("■ 手动终止当前操作与回复")
   }
   box{
+   Text("快捷操作",color=violet)
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+    listOf("打开微信","回桌面","返回").forEach{label->
+     FilledTonalButton({svc.sendText(label)},contentPadding=PaddingValues(horizontal=12.dp)){Text(label)}
+    }
+   }
    Text("实时对话",color=violet)
    if(State.messages.isEmpty()&&State.answer.isEmpty())Text("可以直接说话，或在下方打字提问 / 下达指令。",fontSize=13.sp,color=Color.LightGray)
    for(m in State.messages.takeLast(12)){
@@ -232,3 +238,4 @@ class MainActivity:ComponentActivity(){
   box{Text(title);TextButton({n=values[(values.indexOf(n)+1)%values.size];p.edit().putInt(key,n).apply()}){Text(label(n)+"　点击切换")}}
  }
 }
+
