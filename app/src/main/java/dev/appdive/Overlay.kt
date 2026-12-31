@@ -89,7 +89,9 @@ class Overlay(
    if(open)softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
   }
   runCatching{
+   view.alpha=0f;view.translationY=-dp(8).toFloat()
    wm.addView(view,lp)
+   view.animate().alpha(1f).translationY(0f).setDuration(180).start()
    root=view;params=lp;attached=true;lastSig=""
    update()
   }
@@ -286,7 +288,15 @@ class Overlay(
   }
   foot.addView(stopBtn);foot.addView(pause);foot.addView(end)
 
-  card.addView(head);card.addView(banner);card.addView(sc);card.addView(inputRow);card.addView(foot)
+  val shortcuts=LinearLayout(ctx).apply{
+   orientation=LinearLayout.HORIZONTAL
+   listOf("打开微信","回桌面","返回").forEach{command->
+    addView(chip(command,0xFF29294B.toInt(),0xFFCFC6FF.toInt()){
+     imm?.hideSoftInputFromWindow(et.windowToken,0);setFocusable(false);mount(false);onSend(command)
+    },LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(4);bottomMargin=dp(6)})
+   }
+  }
+  card.addView(head);card.addView(banner);card.addView(sc);card.addView(shortcuts);card.addView(inputRow);card.addView(foot)
   headerStatus=status;actionBanner=banner;micBtn=mic;soundBtn=sound;pauseBtn=pause;feed=list;scroll=sc;input=et
   return card
  }
@@ -303,7 +313,10 @@ class Overlay(
    }
    pillDot?.background=box(dotColor,6)
    val short=if(activeAction)State.busyAction.take(12) else State.status.take(8)
-   pillLabel?.text="AppDive · $short"
+   pillLabel?.let{v->
+    val title="AppDive · $short"
+    if(v.text!=title){v.text=title;v.alpha=.55f;v.animate().alpha(1f).setDuration(170).start()}
+   }
    pillStop?.visibility=if(activeAction||State.status.contains("思考")||State.status.contains("回答")||State.control)View.VISIBLE else View.GONE
    return
   }
@@ -375,3 +388,4 @@ class Overlay(
   detach()
  }
 }
+

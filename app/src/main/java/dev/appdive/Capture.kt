@@ -16,6 +16,8 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
  private var reader:ImageReader?=null
  private var display:VirtualDisplay?=null
  @Volatile var paused=false
+ @Volatile private var boostUntil=0L
+ fun boost(){boostUntil=SystemClock.elapsedRealtime()+1800;urgent=true}
  @Volatile var period=1000L
  @Volatile var urgent=false
  @Volatile var reset=true
@@ -44,7 +46,7 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
     if(reader!==src)return@setOnImageAvailableListener
     runCatching{src.acquireLatestImage()?.use{img->
      val now=SystemClock.elapsedRealtime()
-     val interval = if (idle > 10) max(2000L, period) else period
+     val interval = if(now< boostUntil) min(250L,period) else if (idle > 10) max(2000L, period) else period
      if (paused || (!urgent && (now - last) < interval)) return@use
      last=now;urgent=false;sampled.incrementAndGet()
      val p=img.planes[0]
@@ -73,6 +75,7 @@ class Capture(private val projection:MediaProjection,private val dpi:Int,private
  }
  fun close(){paused=true;h.post{projection.unregisterCallback(callback);display?.release();reader?.close();projection.stop();thread.quitSafely()}}
 }
+
 
 
 

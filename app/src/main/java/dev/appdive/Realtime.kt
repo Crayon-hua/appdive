@@ -113,7 +113,7 @@ class Realtime(ctx:Context,val base:String,val token:String,val event:(JSONObjec
     val bytes=ByteArray(b.data.remaining());b.data.get(bytes)
     runCatching{JSONObject(String(bytes,Charsets.UTF_8))}.onSuccess{e->scope.launch{
      if(!configured&&dc.label()=="txt"){
-      configured=send("session.update".let{json("type" to it,"session" to json("modalities" to listOf("text","audio"),"tools" to defaultTools(),"instructions" to "你是 AppDive，运行在用户 Android 手机上的实时看屏与自动操作助手，用简短中文回答。用户可通过语音或打字与你对话。当用户让你查找或操作手机上的某项内容时，你要主动完成多步探索：1）先结合屏幕画面并优先调用 get_screen_info 获取当前页面控件文字与坐标 [x,y]；2）如果目标不在当前页，主动使用 open_app、press_home、open_settings、swipe(up/down/left/right) 或 press_back 去查找；3）有文字用 click，图标或无文字区域用 tap(x,y)，输入用 input_text；4）每次操作后核对返回结果和新画面，继续下一步直到完成任务再汇报。严禁支付、转账、删除或输入密码验证码。用户要求停止时立即停止。","turn_detection" to json("type" to "server_vad","silence_duration_ms" to 650)))})
+      configured=send("session.update".let{json("type" to it,"session" to json("modalities" to listOf("text","audio"),"tools" to defaultTools(),"instructions" to "你是 AppDive，运行在用户 Android 手机上的实时看屏与自动操作助手，用简短中文回答。用户可通过语音或打字与你对话。当用户让你查找或操作手机上的某项内容时，明确打开微信等应用时立即调用 open_app，参数只填应用名；返回桌面、返回、滑动也直接调用对应工具。先执行，不要先说话。复杂任务再多步探索：1）仅在目标不明确时调用 get_screen_info；2）如果目标不在当前页，主动使用 open_app、press_home、open_settings、swipe(up/down/left/right) 或 press_back 去查找；3）有文字用 click，图标或无文字区域用 tap(x,y)，输入用 input_text；4）每次操作后核对返回结果和新画面，继续下一步直到完成任务再汇报。严禁支付、转账、删除或输入密码验证码。用户要求停止时立即停止。","turn_detection" to json("type" to "server_vad","silence_duration_ms" to 430)))})
      }
      event(e)
     }}
@@ -136,7 +136,7 @@ class Realtime(ctx:Context,val base:String,val token:String,val event:(JSONObjec
    withTimeoutOrNull(1800){while(peer.iceGatheringState()!=PeerConnection.IceGatheringState.COMPLETE)delay(50)}
    val offer=peer.localDescription.description
    val answer=withContext(Dispatchers.IO){
-    tools=JSONObject(request("$base/v2/tools",token)).getJSONArray("tools")
+
     request("$base/v2/calls",token,offer,"application/sdp")
    }
    peer.setRemoteDescription(SDP(),SessionDescription(SessionDescription.Type.ANSWER,answer))
@@ -167,4 +167,5 @@ class Realtime(ctx:Context,val base:String,val token:String,val event:(JSONObjec
   closed=true;scope.cancel();remote?.unregisterObserver();remote?.dispose();channel.unregisterObserver();video.capturerObserver.onCapturerStopped();peer.close();channel.dispose();peer.dispose();track.dispose();screen.dispose();video.dispose();source.dispose()
  }
 }
+
 

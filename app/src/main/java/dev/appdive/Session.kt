@@ -154,7 +154,7 @@ class Session:Service(){
   }catch(e:Exception){end("检查连接配置")}
  }
  private fun drop(){
-  generation++;turn++;online=false;fresh=false;pending="";lastImage="";latest="";pendingReply=false;responding=false;pendingTool=false;State.busyAction=""
+  generation++;resetQueue();online=false;fresh=false;pending="";lastImage="";latest="";pendingReply=false;responding=false;pendingTool=false;State.busyAction=""
   Controls.current?.cancel();prior=cost;link?.close();link=null;State.talking=false
  }
  private fun lost(reason:String){
@@ -168,16 +168,65 @@ class Session:Service(){
   val bmp=State.preview?:return
   if(link?.frame(bmp)==true){
    latest="";frames++;fresh=true;State.vision="视频轨道推流中";State.note("已提交视频帧");refresh()
+   val callback=waitFrame;waitFrame=null;callback?.invoke();respond()
   }
+ }
+ private val calls=ArrayDeque<JSONObject>()
+ private var localTurn=-1
+ private var voiceId=""
+ private var responseId=""
+ private var waitFrame:(()->Unit)?=null
+ private fun resetQueue(){
+  turn++;calls.clear();waitFrame=null;pendingTool=false;voiceId="";responseId=""
+ }
+ private fun shortcut(text:String):Boolean{
+  val (name,v)=Shortcuts.parse(text,Controls.current?.labels()?:emptySet())?:return false
+  if(name=="stop"){freeze();return true}
+  if(!Policy.valid(name,v))return false
+  localTurn=turn
+  if(responding){send("response.cancel");responding=false}
+  val c=Controls.current
+  if(c==null||!State.control||State.paused){
+   State.status=if(State.paused)"请恢复共享" else "请开启无障碍操作"
+   appendMsg("sys",State.status);refresh();return true
+  }
+  val t=turn;val at=now()
+  pendingTool=true;State.busyAction=actionLabel(name,v)
+  State.status=if(State.confirmEach)"等待确认" else "本机执行"
+  appendMsg("sys",State.busyAction);refresh()
+  c.propose(name,v,State.confirmEach,{t==turn&&!stopped&&State.control&&!State.paused}){result->
+   if(t==turn){
+    pendingTool=false;State.busyAction=""
+    State.status=result.substringBefore("，").take(18)
+    appendMsg("sys","$result · ${now()-at} ms")
+    State.note("local $name ${now()-at} ms");capture?.boost();refresh()
+   }
+  }
+  return true
+ }
+ private fun queue(o:JSONObject){
+  val id=o.optString("call_id")
+  if(id.isEmpty()||id in handled||calls.any{it.optString("call_id")==id}||localTurn==turn||stopped)return
+  calls.addLast(o);drain()
+ }
+ private fun drain(){
+  if(stopped||pendingTool||waitFrame!=null||calls.isEmpty())return
+  tool(calls.removeFirst())
+ }
+ private fun afterFrame(block:()->Unit){
+  waitFrame=block
+  h.postDelayed({if(waitFrame===block){waitFrame=null;block()}},1000)
  }
  fun sendText(raw:String){
   val text=raw.trim()
   if(text.isEmpty())return
-  if(!online){appendMsg("sys","尚未连接完成，请稍候再发");refresh();return}
-  turn++;stopped=false;stepsInTurn=0;pendingReply=false;pendingTool=false;State.busyAction=""
+
+  resetQueue();stopped=false;stepsInTurn=0;pendingReply=false;pendingTool=false;State.busyAction=""
   Controls.current?.cancel()
   if(responding){send("response.cancel");responding=false}
   appendMsg("user",text)
+  if(shortcut(text))return
+  if(!online){appendMsg("sys","正在连接，请稍后再发");refresh();return}
   capture?.urgent=true;flush()
   val ok=send("conversation.item.create","item" to json("type" to "message","role" to "user","content" to JSONArray().put(json("type" to "input_text","text" to text))))
   if(ok&&send("response.create")){
@@ -188,15 +237,15 @@ class Session:Service(){
   refresh()
  }
  private fun respond(){
-  if(!pendingReply||responding||!online||pendingTool||stopped)return
-  if(!State.paused&&(!fresh||pending!=""||latest!="")&&now()-speechEnd<2200)return
+  if(waitFrame!=null||calls.isNotEmpty()||!pendingReply||responding||!online||pendingTool||stopped)return
+  if(!State.paused&&(!fresh||pending!=""||latest!="")&&now()-speechEnd<300)return
   if(!fresh||State.paused)send("conversation.item.create","item" to json("type" to "message","role" to "user","content" to JSONArray().put(json("type" to "input_text","text" to "系统提示：当前无可靠新画面，不要引用旧截图或操作。"))))
   if(send("response.create")){responseTurn=turn;pendingReply=false;responding=true;State.status="思考中";first=0;State.answer="";refresh()}
  }
  private fun reply(id:String,text:String){
   if(stopped)return
   if(send("conversation.item.create","item" to json("type" to "function_call_output","call_id" to id,"output" to text))){
-   speechEnd=now();pendingReply=true;val t=turn;h.postDelayed({if(t==turn&&!stopped)respond()},500)
+   speechEnd=now();pendingReply=true;drain();respond()
   }
  }
  private fun tool(o:JSONObject){
@@ -208,11 +257,11 @@ class Session:Service(){
   if(v==null||!Policy.valid(name,v)||stepsInTurn>=15||pendingTool||State.paused){reply(id,"拒绝：当前状态不可执行或达到连续步骤上限");return}
   stepsInTurn++
   val t=turn
-  if(name=="wait"){h.postDelayed({if(t==turn&&!stopped)reply(id,"等待结束")},1000);return}
+  if(name=="wait"){pendingTool=true;h.postDelayed({if(t==turn&&!stopped){pendingTool=false;reply(id,"等待结束")}},1000);return}
   val c=Controls.current
   if(!State.control||c==null){reply(id,"请用户手动操作，无障碍操作未开启");return}
   val label=actionLabel(name,v)
-  pendingTool=true;State.busyAction=label;State.status=if(State.confirmEach)"等待确认" else "执行中"
+  pendingTool=true;State.busyAction="第 $stepsInTurn 步 · $label";State.status=if(State.confirmEach)"等待确认" else "执行中"
   appendMsg("sys","执行：$label")
   refresh()
   c.propose(name,v,State.confirmEach,{State.control&&online&&t==turn&&!State.paused&&!stopped}){result->
@@ -221,10 +270,11 @@ class Session:Service(){
     State.note("工具 $name · "+if(result.startsWith("系统"))"已提交" else "结束")
     if(name=="get_screen_info"){
      State.status="思考中";refresh()
-     h.postDelayed({if(t==turn&&!stopped)reply(id,result)},150)
+     reply(id,result)
     }else{
      fresh=false;capture?.reset=true;capture?.urgent=true;State.status="核对画面";refresh()
-     h.postDelayed({if(t==turn&&!stopped)reply(id,result)},850)
+     capture?.boost()
+     afterFrame{if(t==turn&&!stopped)reply(id,result)}
     }
    }else{
     refresh()
@@ -234,13 +284,20 @@ class Session:Service(){
  private fun receive(e:JSONObject){
   when(e.optString("type")){
    "session.created","session.updated"->{online=true;retry=0;connectMs=now()-began;State.status="在线";if(latest.isEmpty()&&!State.paused)latest=cachedImage;flush();refresh()}
-   "input_audio_buffer.speech_started"->{turn++;stopped=false;stepsInTurn=0;pendingReply=false;State.busyAction="";Controls.current?.cancel();State.talking=true;State.status="聆听中";capture?.urgent=true;refresh()}
-   "input_audio_buffer.committed"->{State.talking=false;speechEnd=now();pendingReply=false;responseTurn=turn;capture?.urgent=true;val t=turn;h.postDelayed({if(t==turn)respond()},350);refresh()}
-   "conversation.item.input_audio_transcription.completed"->{val tr=e.optString("transcript").trim();if(tr.isNotEmpty()){appendMsg("user",tr);overlay?.update()}}
-   "response.created"->{responding=true;responseTurn=turn;first=0;State.answer="";refresh()}
+   "input_audio_buffer.speech_started"->{resetQueue();stopped=false;stepsInTurn=0;pendingReply=false;State.busyAction="";Controls.current?.cancel();voiceId=e.optString("item_id");State.talking=true;State.status="聆听中";capture?.urgent=true;refresh()}
+   "input_audio_buffer.committed"->{voiceId=e.optString("item_id",voiceId);State.talking=false;speechEnd=now();pendingReply=false;responseTurn=turn;capture?.boost();refresh()}
+   "conversation.item.input_audio_transcription.completed"->{val tr=e.optString("transcript").trim();if(tr.isNotEmpty()){appendMsg("user",tr);if(voiceId.isNotBlank()&&voiceId==e.optString("item_id")&&!stopped&&stepsInTurn==0&&localTurn!=turn)shortcut(tr);overlay?.update()}}
+   "response.function_call_arguments.done"->{
+    if(responding&&responseId.isNotBlank()&&responseId==e.optString("response_id")&&!State.talking&&turn==responseTurn&&e.optString("name") in setOf("get_screen_info","open_app","open_settings","press_home"))queue(e)
+   }
+   "response.created"->{responseId=e.optJSONObject("response")?.optString("id").orEmpty();if(stopped||localTurn==turn){send("response.cancel");return};responding=true;responseTurn=turn;first=0;State.answer="";refresh()}
    "response.audio_transcript.delta","response.text.delta","response.output_audio_transcript.delta","response.output_text.delta"->{if(first==0L)first=now()-speechEnd;State.status="回答中";State.answer+=e.optString("delta");overlay?.update()}
    "response.done"->{
-    responding=false;val r=e.getJSONObject("response");val usage=r.optJSONObject("usage")
+    val r=e.getJSONObject("response")
+    if(responseId.isNotBlank()&&responseId!=r.optString("id"))return
+    responding=false
+    if(localTurn==turn||stopped)return
+    val usage=r.optJSONObject("usage")
     if(usage!=null){turns++;cost+=estimate(usage)}
     if(State.answer.isNotBlank()&&State.messages.lastOrNull()?.let{it.role=="ai"&&it.text==State.answer}!=true){
      appendMsg("ai",State.answer)
@@ -248,16 +305,16 @@ class Session:Service(){
     if(!State.talking&&!stopped)State.status="在线"
     if(!stopped&&r.optString("status")=="completed"&&!State.talking&&responseTurn==turn){
      r.optJSONArray("output")?.let{out->
-      for(i in 0 until out.length()){val o=out.getJSONObject(i);if(o.optString("type")=="function_call")tool(o)}
+      for(i in 0 until out.length()){val o=out.getJSONObject(i);if(o.optString("type")=="function_call")queue(o)}
      }
     }else if(r.optString("status")=="failed"){State.status="回答失败";State.note("模型未能回答")}
-    refresh()
+    respond();refresh()
    }
    "error"->{val code=e.optJSONObject("error")?.optString("code");State.note("API $code");State.status="API 错误 $code";responding=false;refresh()}
   }
  }
  fun freeze(){
-  stopped=true;turn++;stepsInTurn=99;pendingReply=false;pendingTool=false;State.busyAction=""
+  stopped=true;resetQueue();stepsInTurn=99;pendingReply=false;pendingTool=false;State.busyAction=""
   Controls.current?.cancel()
   if(responding){send("response.cancel");responding=false}
   appendMsg("sys","已手动终止操作")
@@ -276,7 +333,7 @@ class Session:Service(){
   if(pending!=""&&now()-sent>10000)lost("收图超时")
   flush()
   if(frames==0&&online&&!State.paused&&!pendingTool){
-   State.preview?.let{bmp->if(link?.frame(bmp)==true){frames++;fresh=true;State.vision="视频轨道推流中"}}
+   State.preview?.let{bmp->if(link?.frame(bmp)==true){frames++;State.vision="视频轨道推流中"}}
   }
   if(pendingReply&&!stopped&&now()-speechEnd>500)respond()
   State.metrics="已用 ${elapsed}s · 采集 ${capture?.sampled?.getAndSet(0)} FPS · 更新 $count FPS · 发送 $frames FPS\n建连 ${connectMs}ms · 首字 ${first}ms\n重连 $reconnects 次 · 估算 CNY %.4f".format(cost)
@@ -317,3 +374,4 @@ fun estimate(u:JSONObject):Double{
  }
  return (part("text",1.5,1.5,4.5)+part("audio",6.0,6.0,12.0)+part("image",1.5,1.5,0.0))/1e6
 }
+

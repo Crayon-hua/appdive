@@ -34,8 +34,29 @@ object Policy {
 }
 class Controls:AccessibilityService(){
  companion object{var current:Controls?=null}
- override fun onServiceConnected(){current=this}
- override fun onAccessibilityEvent(e:AccessibilityEvent?){}
+ @Volatile private var apps=emptyMap<String,List<String>>()
+ fun labels()=apps.keys
+ private var expected:String?=null
+ private var resultLabel=""
+ private fun indexApps(){
+  kotlin.concurrent.thread(isDaemon=true){
+   runCatching{
+    val pm=packageManager
+    apps=pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+     .groupBy({it.loadLabel(pm).toString().trim()},{it.activityInfo.packageName})
+   }
+  }
+ }
+ override fun onServiceConnected(){current=this;indexApps()}
+ override fun onAccessibilityEvent(e:AccessibilityEvent?){
+  if(e?.eventType!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)return
+  if(expected!=null&&e.packageName?.toString()==expected)verifyLaunch()
+ }
+ private fun verifyLaunch(){
+  if(expected!=null&&targetRoot()?.packageName?.toString()==expected){
+   finish?.invoke("已打开$resultLabel")
+  }
+ }
  override fun onInterrupt(){cancel()}
  override fun onDestroy(){cancel();current=null;super.onDestroy()}
  private var dialog:AlertDialog?=null
@@ -44,9 +65,9 @@ class Controls:AccessibilityService(){
  fun cancel(){finish?.invoke("已取消")}
  private fun nodes(root:Node):List<Node>{
   val q=mutableListOf(root);var i=0
-  while(i<q.size&&q.size<300){
+  while(i<q.size&&q.size<600){
    val n=q[i++]
-   for(j in 0 until minOf(48,n.childCount))n.getChild(j)?.let{q.add(it)}
+   for(j in 0 until minOf(100,n.childCount))n.getChild(j)?.let{q.add(it)}
   }
   return q.filter{it.isVisibleToUser}
  }
@@ -62,7 +83,8 @@ class Controls:AccessibilityService(){
  private fun isPasswordScreen(ns:List<Node>)=ns.any{it.isPassword&&it.isFocused}
  private fun describe(pkg:String,ns:List<Node>):String{
   val parts=ns.mapNotNull{n->
-   val t=label(n).take(40)
+   if(n.isPassword)return@mapNotNull null
+   val t=label(n).take(60)
    if(t.isEmpty()&&!n.isEditable)return@mapNotNull null
    val xy=centerNorm(n)
    val pos=if(xy!=null)"[${xy.first},${xy.second}]" else ""
@@ -74,7 +96,7 @@ class Controls:AccessibilityService(){
    }
    val shown=if(t.isEmpty())"输入框" else t
    "$shown$pos$tag"
-  }.distinct().take(55)
+  }.distinct().take(90)
   return "当前应用:$pkg | "+parts.joinToString(" | ")
  }
  private fun targetRoot():Node?{
@@ -87,22 +109,19 @@ class Controls:AccessibilityService(){
   val path=Path().apply{moveTo(px,py);lineTo(px+1f,py+1f)}
   return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path,0,90)).build(),null,null)
  }
- private fun launchApp(query:String):String{
-  val pm=packageManager
-  val intent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-  val apps=pm.queryIntentActivities(intent,0)
+ private fun launchApp(query:String){
   val q=query.trim()
-  val hit=apps.firstOrNull{it.loadLabel(pm).toString().equals(q,true)}
-   ?:apps.firstOrNull{it.loadLabel(pm).toString().contains(q,true)}
-   ?:apps.firstOrNull{q.contains(it.loadLabel(pm).toString(),true)&&it.loadLabel(pm).toString().length>=2}
-  if(hit==null){
-   val names=apps.map{it.loadLabel(pm).toString()}.distinct().take(30).joinToString("、")
-   return "未找到应用「$q」，已安装应用包括：$names"
+  val pkg=Shortcuts.packages[q.lowercase()]?:apps[q]?.distinct()?.singleOrNull()
+  if(pkg==null){indexApps();finish?.invoke("找不到唯一应用「$q」，请核对名称");return}
+  val intent=packageManager.getLaunchIntentForPackage(pkg)
+  if(intent==null){finish?.invoke("无法启动$q，请检查是否安装");return}
+  expected=pkg;resultLabel=q
+  startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+  verifyLaunch()
+  if(expected!=null){
+   timer.postDelayed({verifyLaunch()},350)
+   timer.postDelayed({verifyLaunch();if(expected!=null)finish?.invoke("未确认$q 已打开，请检查系统弹窗或手动打开")},2800)
   }
-  val launch=pm.getLaunchIntentForPackage(hit.activityInfo.packageName)?:return "无法启动「$q」"
-  launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-  startActivity(launch)
-  return "系统已打开应用「${hit.loadLabel(pm)}」，请核对新画面"
  }
  private fun nodeAt(ns:List<Node>,px:Int,py:Int):Node?{
   val r=Rect()
@@ -122,7 +141,7 @@ class Controls:AccessibilityService(){
    "press_back" to "返回上一页",
    "request_confirmation" to "确认请求"
   )[name]?:return done("不支持")
-  finish={result->finish=null;timer.removeCallbacksAndMessages(null);dialog?.dismiss();dialog=null;done(result)}
+  finish={result->expected=null;finish=null;timer.removeCallbacksAndMessages(null);dialog?.dismiss();dialog=null;done(result)}
   timer.postDelayed({cancel()},30000)
 
   fun execute(){
@@ -136,8 +155,8 @@ class Controls:AccessibilityService(){
     finish?.invoke(if(ok)"系统已返回桌面，请核对新画面" else "返回桌面失败");return
    }
    if(name=="open_app"){
-    val res=runCatching{launchApp(v)}.getOrElse{"打开应用失败"}
-    finish?.invoke(res);return
+    runCatching{launchApp(v)}.onFailure{finish?.invoke("打开应用失败")}
+    return
    }
    if(name=="press_back"){
     val ok=runCatching{performGlobalAction(GLOBAL_ACTION_BACK)}.getOrDefault(false)
@@ -207,8 +226,8 @@ class Controls:AccessibilityService(){
    finish?.invoke(res)
   }
 
-  if(!confirm){
-   timer.postDelayed({if(finish!=null)execute()},180)
+  if(!confirm&&name!="request_confirmation"){
+   execute()
    return
   }
   val pkg=targetRoot()?.packageName?.toString()?:"当前窗口"
@@ -228,3 +247,4 @@ class Controls:AccessibilityService(){
   prompt(false)
  }
 }
+
