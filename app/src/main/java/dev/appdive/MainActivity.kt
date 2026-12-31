@@ -55,7 +55,7 @@ class MainActivity:ComponentActivity(){
     }catch(e:java.net.UnknownHostException){"域名解析失败"}catch(e:javax.net.ssl.SSLException){"证书异常"}catch(e:Exception){"服务不可达"}
    }
    probing=false;check=result
-   if(launch&&result=="服务可达"){show=false;msg="";permission.launch(arrayOf(RECORD_AUDIO,POST_NOTIFICATIONS))}
+   if(launch&&show&&active&&result=="服务可达"){show=false;msg="";permission.launch(arrayOf(RECORD_AUDIO,POST_NOTIFICATIONS))}
   }
  }
  private fun localApp(name:String){
@@ -211,7 +211,7 @@ class MainActivity:ComponentActivity(){
    if(State.messages.isEmpty()&&State.answer.isEmpty())Text("可以直接说话，或在下方打字提问 / 下达指令。",fontSize=13.sp,color=Color.LightGray)
    for(m in State.messages.takeLast(12)){
     val color=when(m.role){"user"->mint;"sys"->Color(0xffffcf91);else->Color.White}
-    val prefix=when(m.role){"user"->"你：";"sys"->"系统：";else->"AppDive："}
+    
     Text(m.text,Modifier.align(if(m.role=="user")Alignment.End else Alignment.Start).clip(RoundedCornerShape(15.dp)).background(if(m.role=="user")Color(0xff174641) else deep).padding(12.dp),color=color,fontSize=14.sp)
    }
    if(State.answer.isNotEmpty()&&State.messages.lastOrNull()?.let{it.role=="ai"&&it.text==State.answer}!=true){
@@ -293,6 +293,7 @@ class MainActivity:ComponentActivity(){
   box{Text(title);TextButton({n=values[(values.indexOf(n)+1)%values.size];p.edit().putInt(key,n).apply()}){Text(label(n)+"　点击切换")}}
  }
 }
+
 
 
 
