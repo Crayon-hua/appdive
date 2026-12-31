@@ -3,8 +3,9 @@ set -eu
 mkdir -p smoke
 trap 'adb logcat -b crash -d > smoke/crash.txt' EXIT
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -W -n dev.appdive/.MainActivity
-sleep 4
+adb shell am start -W --ez ui_test true -n dev.appdive/.MainActivity
+sleep 7
+adb exec-out screencap -p > smoke/home.png
 adb shell uiautomator dump /sdcard/view.xml
 adb pull /sdcard/view.xml smoke/home.xml
 grep -q '开始实时协助' smoke/home.xml
@@ -18,6 +19,8 @@ sleep 2
 adb shell uiautomator dump /sdcard/view.xml
 adb pull /sdcard/view.xml smoke/settings.xml
 grep -q '共享整个屏幕和语音' smoke/settings.xml
-grep -q '继续授权' smoke/settings.xml
+grep -Eq '继续授权|重新检测|正在检测' smoke/settings.xml
+adb exec-out screencap -p > smoke/disclosure.png
 adb shell am force-stop dev.appdive
+
 

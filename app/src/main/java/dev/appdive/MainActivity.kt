@@ -24,16 +24,45 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.unit.*
 import org.json.*
 import kotlin.math.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.*
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
-private val violet=Color(0xffb8adff)
+private val violet=Color(0xffaac2ff)
 private val mint=Color(0xff74e4cd)
-private val panel=Color(0xff1d2035)
+private val panel=Color(0xff102639)
 class MainActivity:ComponentActivity(){
  private val p by lazy{getSharedPreferences("app",0)}
  private var page by mutableIntStateOf(0)
  private var msg by mutableStateOf("")
  private var access by mutableStateOf(false)
  private var overlayOk by mutableStateOf(false)
+ private var check by mutableStateOf("检测中")
+ private var probing by mutableStateOf(false)
+ private var localFeedback by mutableStateOf("")
+ private fun probe(launch:Boolean){
+  if(probing)return
+  probing=true;check="检测中"
+  lifecycleScope.launch{
+   val result=withContext(Dispatchers.IO){
+    try{
+     val client=http.newBuilder().connectTimeout(4,TimeUnit.SECONDS).callTimeout(6,TimeUnit.SECONDS).build()
+     client.newCall(Request.Builder().url("https://appdive.yitoolbox.com/health").build()).execute().use{
+      if(it.isSuccessful&&JSONObject(it.body!!.string()).optBoolean("ok"))"服务可达" else "服务异常"
+     }
+    }catch(e:java.net.UnknownHostException){"域名解析失败"}catch(e:javax.net.ssl.SSLException){"证书异常"}catch(e:Exception){"服务不可达"}
+   }
+   probing=false;check=result
+   if(launch&&result=="服务可达"){show=false;msg="";permission.launch(arrayOf(RECORD_AUDIO,POST_NOTIFICATIONS))}
+  }
+ }
+ private fun localApp(name:String){
+  if(State.service!=null){State.service?.sendText("打开$name");return}
+  val i=if(name=="设置")Intent(Settings.ACTION_SETTINGS) else packageManager.getLaunchIntentForPackage(Shortcuts.packages[name]!!)
+  localFeedback=if(i==null)"找不到$name，请确认是否安装" else runCatching{startActivity(i);""}.getOrDefault("系统未能启动$name")
+ }
  private var show by mutableStateOf(false)
  private var active by mutableStateOf(false)
  private val projection=registerForActivityResult(StartActivityForResult()){r->
@@ -59,14 +88,15 @@ class MainActivity:ComponentActivity(){
   if(!access)State.control=false
   State.service?.showOverlayIfAllowed()
   active=true
+  if(State.service==null)probe(false)
  }
  override fun onPause(){active=false;super.onPause()}
  override fun onCreate(b:Bundle?){
   super.onCreate(b)
-  window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+  if((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)==0 || !intent.getBooleanExtra("ui_test",false))window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
   if(State.service!=null)page=1
   setContent{
-   MaterialTheme(colorScheme=darkColorScheme(primary=violet,background=Color(0xff0b0d19),surface=panel)){
+   MaterialTheme(colorScheme=darkColorScheme(primary=foam,secondaryContainer=Color(0xff184352),onSecondaryContainer=foam,background=Color(0xff071522),surface=panel)){
     Scaffold(bottomBar={
      val svc=State.service
      if(svc!=null&&page==1){
@@ -76,24 +106,29 @@ class MainActivity:ComponentActivity(){
        FilledTonalButton({svc.pause()}){Text(if(State.paused)"恢复" else "暂停")}
        Button({svc.end()},colors=ButtonDefaults.buttonColors(containerColor=Color(0xff813649),contentColor=Color.White)){Text("结束")}
       }
-     }else NavigationBar(containerColor=panel){
-      listOf("首页","助手","历史","设置").forEachIndexed{i,n->NavigationBarItem(page==i,{page=i},{Text(listOf("◈","◉","◷","⚙")[i],fontSize=22.sp)},label={Text(n)})}
+     }else NavigationBar(containerColor=deep){
+      listOf("首页","助手","历史","设置").forEachIndexed{i,n->NavigationBarItem(page==i,{page=i},{DiveIcon(i,if(page==i)foam else cloud)},label={Text(n)})}
      }
     }){padding->
      key(page){
       Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-       Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("◢  AppDive",fontSize=23.sp,color=violet);Text(State.status,color=mint)}
+       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        DiveIcon(1,foam)
+        Text(listOf("AppDive","实时助手","会话历史","偏好设置")[page],fontSize=23.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+        val badge=if(State.service==null)check else State.status
+        Text(if(probing)"检测中…" else badge,Modifier.clip(RoundedCornerShape(30.dp)).background(panel).clickable{probe(false)}.padding(horizontal=12.dp,vertical=7.dp),color=if(badge=="服务可达"||badge=="在线")foam else Color(0xffffce9c),fontSize=12.sp,maxLines=1)
+       }
        if(msg!="")Text(msg,color=Color(0xffffcf91))
        when(page){
-        0->{hero();startButton();quickCaps();heading("最近会话");records(2)}
+        0->{hero();startButton();quickCaps();if(p.getBoolean("history",false)){heading("最近会话");records(2)}}
         1->assistant()
-        2->{heading("会话历史");records(50)}
+        2->records(50)
         3->settings()
        }
       }
      }
     }
-    if(show)AlertDialog(onDismissRequest={show=false},title={Text("共享整个屏幕和语音")},text={Text("屏幕截图和声音将发送至阿里云百炼，用于实时分析。请避开敏感应用。暂停不会撤回已发送的内容。仅共享整个屏幕时可启用跨应用操作。\n\n支持语音及悬浮窗打字聊天；若已开启无障碍操作，可随时在悬浮窗点击「手动终止」中断操作。")},confirmButton={TextButton({show=false;msg="";permission.launch(arrayOf(RECORD_AUDIO,POST_NOTIFICATIONS))}){Text("继续授权")}},dismissButton={TextButton({show=false}){Text("取消")}})
+    if(show)AlertDialog(onDismissRequest={show=false},title={Text("共享整个屏幕和语音")},text={Text("屏幕截图和声音将发送至阿里云百炼，用于实时分析。请避开敏感应用。暂停不会撤回已发送的内容。仅共享整个屏幕时可启用跨应用操作。\n\n可随时在悬浮窗终止操作。\n\n服务状态：$check。服务可达后才会申请授权。")},confirmButton={TextButton({probe(true)},enabled=!probing){Text(if(probing)"正在检测" else if(check=="服务可达")"继续授权" else "重新检测")}},dismissButton={TextButton({show=false}){Text("取消")}})
    }
   }
  }
@@ -102,35 +137,53 @@ class MainActivity:ComponentActivity(){
   Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(20.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=body)
  }
  @Composable private fun hero(){
-  val orbit=rememberInfiniteTransition(label="orbit")
-  val phase by orbit.animateFloat(0f,360f,infiniteRepeatable(tween(16000,easing=LinearEasing)),label="breathing")
-  Canvas(Modifier.fillMaxWidth().height(210.dp)){
-   drawCircle(Brush.radialGradient(listOf(Color(0x556658ee),Color.Transparent),center,size.height*.54f))
-   val radius=size.minDimension*0.39f
-   val brush=Brush.linearGradient(listOf(violet,Color(0xff6557ff),mint))
-   repeat(42){i->rotate(i*3.7f+phase){val y=radius*(.37f+i*.011f+.1f*sin(phase*.035f+i*.09f));drawOval(brush,Offset(center.x-radius,center.y-y),Size(2*radius,2*y),style=Stroke(1.3.dp.toPx()),alpha=.75f)}}
+  Box{
+   Horizon()
+   Column(Modifier.padding(21.dp)){
+    Text("实时看屏助手",color=Color.White,fontWeight=FontWeight.Bold,fontSize=25.sp)
+    Text("把问题说出来，我陪你看。",color=Color.White,fontSize=14.sp)
+   }
   }
-  Text("一起看看你的屏幕",fontSize=26.sp,modifier=Modifier.fillMaxWidth(),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-  Text("支持语音和悬浮窗打字，随时可手动终止",color=Color.LightGray,modifier=Modifier.fillMaxWidth(),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
  }
  @Composable private fun startButton(){
-  Button({
-   if(State.service!=null)page=1
-   else show=true
-  },Modifier.fillMaxWidth().height(56.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xff6552d9),contentColor=Color.White)){Text(if(State.service==null)"开始实时协助　→" else "返回实时助手")}
+  Row(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(21.dp))
+   .background(Brush.horizontalGradient(listOf(foam,Color(0xffa5dcff))))
+   .clickable{if(State.service!=null)page=1 else show=true}.padding(horizontal=22.dp),
+   verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+   Text(if(State.service==null)"开始实时协助" else "返回实时助手",fontWeight=FontWeight.Bold,color=deep,fontSize=18.sp)
+   Text("↗",fontSize=24.sp,color=deep)
+  }
  }
  @Composable private fun quickCaps(){
-  if(!overlayOk){
-   box{
-    Text("聊天悬浮窗未开启（推荐办公打字使用）",color=Color(0xffffcf91))
-    Text("开启后切到其他 App 也能直接打字聊天、查看回复并一键手动终止操作。",fontSize=13.sp,color=Color.LightGray)
-    FilledTonalButton({openOverlaySettings()}){Text("开启聊天悬浮窗权限")}
+  if(!probing&&check!="服务可达"&&State.service==null){
+   Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+    Text("暂时连不上云端，仍可使用下方快捷操作。",color=Color(0xffffce9c),fontSize=13.sp,modifier=Modifier.weight(1f))
+    TextButton({probe(false)}){Text("重试")}
    }
+  }
+  Text("本机快捷操作",fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+   listOf("微信","设置").forEachIndexed{i,name->
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(if(i==0)Color(0xff103637) else Color(0xff192c49)).clickable{localApp(name)}.padding(17.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+     if(i==0)Canvas(Modifier.size(25.dp)){
+      drawCircle(foam,size.width*.37f,Offset(size.width*.38f,size.height*.4f))
+      drawCircle(Color(0xff103637),size.width*.36f,Offset(size.width*.69f,size.height*.66f))
+      drawCircle(foam,size.width*.29f,Offset(size.width*.69f,size.height*.66f))
+     }else DiveIcon(3,violet)
+     Text("打开$name",fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+    }
+   }
+  }
+  if(localFeedback.isNotEmpty())Text(localFeedback,color=cloud)
+  Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(panel).clickable{openOverlaySettings()}.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+   Column(Modifier.weight(1f)){Text("跨应用悬浮窗");Text("切换应用后，仍可打字和暂停",color=cloud,fontSize=12.sp)}
+   Text(if(overlayOk)"已开启" else "开启  ›",color=foam)
   }
  }
  @Composable private fun assistant(){
   val svc=State.service
   if(svc==null){hero();startButton();quickCaps();if(State.log.isNotBlank())Text(State.log);return}
+  Horizon(true)
   var draft by remember{mutableStateOf("")}
   box{
    Text(State.vision+"  ·  "+(if(State.muted)"麦关" else "麦开")+"  ·  "+if(State.silent)"无声" else "出声",color=mint)
@@ -159,7 +212,7 @@ class MainActivity:ComponentActivity(){
    for(m in State.messages.takeLast(12)){
     val color=when(m.role){"user"->mint;"sys"->Color(0xffffcf91);else->Color.White}
     val prefix=when(m.role){"user"->"你：";"sys"->"系统：";else->"AppDive："}
-    Text(prefix+m.text,color=color,fontSize=14.sp)
+    Text(m.text,Modifier.align(if(m.role=="user")Alignment.End else Alignment.Start).clip(RoundedCornerShape(15.dp)).background(if(m.role=="user")Color(0xff174641) else deep).padding(12.dp),color=color,fontSize=14.sp)
    }
    if(State.answer.isNotEmpty()&&State.messages.lastOrNull()?.let{it.role=="ai"&&it.text==State.answer}!=true){
     Text("AppDive："+State.answer,color=Color.White,fontSize=14.sp)
@@ -178,7 +231,9 @@ class MainActivity:ComponentActivity(){
     drawLine(if(State.talking)mint else violet,Offset(x,center.y-h.dp.toPx()),Offset(x,center.y+h.dp.toPx()),3.dp.toPx(),StrokeCap.Round)
    }
   }
-  box{Text(State.metrics);Text(State.log.take(260),fontSize=12.sp,color=Color.LightGray)}
+  var details by remember{mutableStateOf(false)}
+  TextButton({details=!details}){Text(if(details)"收起连接详情" else "查看连接详情")}
+  if(details)box{Text(State.metrics);Text(State.log.take(260),fontSize=12.sp,color=cloud)}
  }
  @Composable private fun records(limit:Int){
   var raw by remember{mutableStateOf(p.getString("records","[]")!!)}
@@ -238,4 +293,6 @@ class MainActivity:ComponentActivity(){
   box{Text(title);TextButton({n=values[(values.indexOf(n)+1)%values.size];p.edit().putInt(key,n).apply()}){Text(label(n)+"　点击切换")}}
  }
 }
+
+
 

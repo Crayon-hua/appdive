@@ -101,7 +101,7 @@ class Overlay(
   val row=LinearLayout(ctx).apply{
    orientation=LinearLayout.HORIZONTAL
    gravity=Gravity.CENTER_VERTICAL
-   background=box(0xEE14182B.toInt(),24,0xFF3E4570.toInt())
+   background=box(0xF2071522.toInt(),24,0xFF327579.toInt())
    setPadding(dp(12),dp(9),dp(10),dp(9))
    elevation=dp(6).toFloat()
   }
@@ -171,7 +171,7 @@ class Overlay(
  private fun buildPanel():View{
   val card=LinearLayout(ctx).apply{
    orientation=LinearLayout.VERTICAL
-   background=box(0xF5111426.toInt(),20,0xFF394068.toInt())
+   background=box(0xFA071522.toInt(),20,0xFF394068.toInt())
    setPadding(dp(12),dp(10),dp(12),dp(10))
    elevation=dp(10).toFloat()
    setOnTouchListener{_,ev->
@@ -187,8 +187,8 @@ class Overlay(
    gravity=Gravity.CENTER_VERTICAL
   }
   val title=TextView(ctx).apply{
-   text="◢ AppDive"
-   setTextColor(0xFFB8ADFF.toInt())
+   text="AppDive"
+   setTextColor(0xFF82F3DF.toInt())
    textSize=14f
   }
   val status=TextView(ctx).apply{
@@ -197,9 +197,9 @@ class Overlay(
    textSize=12f
    layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f).apply{marginStart=dp(8)}
   }
-  val mic=chip("麦",0xFF232845.toInt(),0xFFE6E8FF.toInt()){onMute()}
-  val sound=chip("声",0xFF232845.toInt(),0xFFE6E8FF.toInt()){onSilence()}
-  val collapse=chip("收起",0xFF232845.toInt(),0xFFB8ADFF.toInt()){
+  val mic=chip("麦",0xFF16414A.toInt(),0xFFE6E8FF.toInt()){onMute()}
+  val sound=chip("声",0xFF16414A.toInt(),0xFFE6E8FF.toInt()){onSilence()}
+  val collapse=chip("收起",0xFF16414A.toInt(),0xFF82F3DF.toInt()){
    input?.let{imm?.hideSoftInputFromWindow(it.windowToken,0)}
    mount(false)
   }
@@ -238,7 +238,7 @@ class Overlay(
    maxLines=3
    inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
    imeOptions=EditorInfo.IME_ACTION_SEND
-   background=box(0xFF1D2138.toInt(),14,0xFF3E4570.toInt())
+   background=box(0xFF1D2138.toInt(),14,0xFF327579.toInt())
    setPadding(dp(12),dp(8),dp(12),dp(8))
    layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f)
    setOnTouchListener{v,ev->
@@ -260,7 +260,7 @@ class Overlay(
   et.setOnEditorActionListener{_,actionId,_->
    if(actionId==EditorInfo.IME_ACTION_SEND){submit();true} else false
   }
-  val sendBtn=chip("发送",0xFF6552D9.toInt(),Color.WHITE){submit()}.apply{
+  val sendBtn=chip("发送",0xFF116C70.toInt(),Color.WHITE){submit()}.apply{
    setPadding(dp(14),dp(9),dp(14),dp(9))
    layoutParams=LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT).apply{marginStart=dp(8)}
   }
@@ -276,7 +276,7 @@ class Overlay(
    setPadding(dp(12),dp(7),dp(12),dp(7))
    layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1.3f)
   }
-  val pause=chip("暂停共享",0xFF232845.toInt(),0xFFE6E8FF.toInt()){onPause()}.apply{
+  val pause=chip("暂停共享",0xFF16414A.toInt(),0xFFE6E8FF.toInt()){onPause()}.apply{
    gravity=Gravity.CENTER
    setPadding(dp(10),dp(7),dp(10),dp(7))
    layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f).apply{marginStart=dp(6)}
@@ -291,7 +291,7 @@ class Overlay(
   val shortcuts=LinearLayout(ctx).apply{
    orientation=LinearLayout.HORIZONTAL
    listOf("打开微信","回桌面","返回").forEach{command->
-    addView(chip(command,0xFF29294B.toInt(),0xFFCFC6FF.toInt()){
+    addView(chip(command,0xFF103637.toInt(),0xFF82F3DF.toInt()){
      imm?.hideSoftInputFromWindow(et.windowToken,0);setFocusable(false);mount(false);onSend(command)
     },LinearLayout.LayoutParams(0,dp(40),1f).apply{marginEnd=dp(4);bottomMargin=dp(6)})
    }
@@ -308,7 +308,7 @@ class Overlay(
    val dotColor=when{
     activeAction->0xFFFFB74D.toInt()
     State.status.contains("终止")||State.status.contains("停止")->0xFFE0526D.toInt()
-    State.talking||State.status.contains("思考")||State.status.contains("回答")->0xFFB8ADFF.toInt()
+    State.talking||State.status.contains("思考")||State.status.contains("回答")->0xFF82F3DF.toInt()
     else->0xFF74E4CD.toInt()
    }
    pillDot?.background=box(dotColor,6)
@@ -322,9 +322,9 @@ class Overlay(
   }
   headerStatus?.text=State.status
   micBtn?.text=if(State.muted)"麦关" else "麦开"
-  micBtn?.background=box(if(State.muted)0xFF3A2738.toInt() else 0xFF232845.toInt(),12)
+  micBtn?.background=box(if(State.muted)0xFF3A2738.toInt() else 0xFF16414A.toInt(),12)
   soundBtn?.text=if(State.silent)"无声" else "出声"
-  soundBtn?.background=box(if(State.silent)0xFF3A2738.toInt() else 0xFF232845.toInt(),12)
+  soundBtn?.background=box(if(State.silent)0xFF3A2738.toInt() else 0xFF16414A.toInt(),12)
   pauseBtn?.text=if(State.paused)"恢复共享" else "暂停共享"
 
   val b=actionBanner
@@ -365,7 +365,7 @@ class Overlay(
    textSize=if(role=="sys")11.5f else 13f
    setTextColor(when(role){"user"->Color.WHITE;"sys"->0xFFFFD89E.toInt();else->0xFFE9ECFF.toInt()})
    background=when(role){
-    "user"->box(0xFF5A48C7.toInt(),14)
+    "user"->box(0xFF165C60.toInt(),14)
     "sys"->box(0xFF26233D.toInt(),10)
     else->box(0xFF1D223A.toInt(),14,0xFF2F3659.toInt())
    }
@@ -388,4 +388,5 @@ class Overlay(
   detach()
  }
 }
+
 

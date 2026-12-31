@@ -140,7 +140,7 @@ class Realtime(ctx:Context,val base:String,val token:String,val event:(JSONObjec
     request("$base/v2/calls",token,offer,"application/sdp")
    }
    peer.setRemoteDescription(SDP(),SessionDescription(SessionDescription.Type.ANSWER,answer))
-  }catch(e:Exception){if(!closed)fail(e.message?.takeIf{it.startsWith("HTTP")}?:"连接失败")}
+  }catch(e:Exception){if(!closed)fail(when(e){is java.net.UnknownHostException->"域名解析失败";is javax.net.ssl.SSLException->"证书异常";is java.io.InterruptedIOException->"服务器连接超时";is java.net.ConnectException->"服务不可达";else->e.message?.takeIf{it.startsWith("HTTP")}?:"协商失败"})}
  }
  override fun send(event:JSONObject):Boolean{
   val channel=remote?:return false
@@ -167,5 +167,6 @@ class Realtime(ctx:Context,val base:String,val token:String,val event:(JSONObjec
   closed=true;scope.cancel();remote?.unregisterObserver();remote?.dispose();channel.unregisterObserver();video.capturerObserver.onCapturerStopped();peer.close();channel.dispose();peer.dispose();track.dispose();screen.dispose();video.dispose();source.dispose()
  }
 }
+
 
 
